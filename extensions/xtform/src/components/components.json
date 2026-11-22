@@ -1,0 +1,172 @@
+{
+	"version": 1,
+	"categories": [
+		{ "id": "inputs", "label": "Inputs" },
+		{ "id": "layout", "label": "Layout" },
+		{ "id": "advanced", "label": "Advanced" }
+	],
+	"commonProperties": [
+		{ "key": "label", "label": "Label", "editor": "text", "description": "Field name shown to the user." },
+		{ "key": "description", "label": "Description", "editor": "textarea", "description": "Description for the AI model." }
+	],
+	"components": [
+		{
+			"type": "TextInput",
+			"category": "inputs",
+			"label": "Text Input",
+			"icon": "📝",
+			"description": "Single-line text field",
+			"container": false,
+			"valueType": "string",
+			"defaults": { "label": "New Text Input", "value": "" },
+			"properties": []
+		},
+		{
+			"type": "TextArea",
+			"category": "inputs",
+			"label": "Text Area",
+			"icon": "📄",
+			"description": "Multi-line text input",
+			"container": false,
+			"valueType": "string",
+			"defaults": { "label": "New Text Area", "value": "" },
+			"properties": []
+		},
+		{
+			"type": "IntegerInput",
+			"category": "inputs",
+			"label": "Integer",
+			"icon": "🔢",
+			"description": "Whole number input",
+			"container": false,
+			"valueType": "number",
+			"defaults": { "label": "New Integer", "value": 0 },
+			"properties": []
+		},
+		{
+			"type": "DecimalInput",
+			"category": "inputs",
+			"label": "Decimal",
+			"icon": "💰",
+			"description": "Decimal number input",
+			"container": false,
+			"valueType": "number",
+			"defaults": { "label": "New Decimal", "value": 0 },
+			"properties": []
+		},
+		{
+			"type": "Checkbox",
+			"category": "inputs",
+			"label": "Checkbox",
+			"icon": "☑",
+			"description": "Boolean yes/no field",
+			"container": false,
+			"valueType": "boolean",
+			"defaults": { "label": "New Checkbox", "value": false },
+			"properties": []
+		},
+		{
+			"type": "DatePicker",
+			"category": "inputs",
+			"label": "Date Picker",
+			"icon": "📅",
+			"description": "Date selection",
+			"container": false,
+			"valueType": "string",
+			"defaults": { "label": "Select Date", "value": "$today" },
+			"properties": []
+		},
+		{
+			"type": "TimePicker",
+			"category": "inputs",
+			"label": "Time Picker",
+			"icon": "🕐",
+			"description": "Time selection",
+			"container": false,
+			"valueType": "string",
+			"defaults": { "label": "Select Time", "value": "12:00" },
+			"properties": []
+		},
+		{
+			"type": "Select",
+			"category": "inputs",
+			"label": "Select",
+			"icon": "▼",
+			"description": "Dropdown selection",
+			"container": false,
+			"valueType": "string",
+			"defaults": { "label": "New Select", "options": "Option 1\nOption 2\nOption 3\n", "value": "Option 1" },
+			"properties": [
+				{ "key": "options", "label": "Options (One per Line)", "editor": "options", "description": "Choices offered by the dropdown, one per line." }
+			]
+		},
+		{
+			"type": "RadioGroup",
+			"category": "inputs",
+			"label": "Radio Group",
+			"icon": "◉",
+			"description": "Single choice from options",
+			"container": false,
+			"valueType": "string",
+			"defaults": { "label": "Choose One", "options": "Option 1\nOption 2\nOption 3\n", "value": "Option 1" },
+			"properties": [
+				{ "key": "options", "label": "Options (One per Line)", "editor": "options", "description": "Choices offered by the radio group, one per line." }
+			]
+		},
+		{
+			"type": "Section",
+			"category": "layout",
+			"label": "Section",
+			"icon": "📦",
+			"description": "Visual grouping container",
+			"container": true,
+			"valueType": "none",
+			"defaults": { "label": "New Section", "items": [] },
+			"properties": []
+		},
+		{
+			"type": "CollapsibleSection",
+			"category": "layout",
+			"label": "Collapsible",
+			"icon": "📁",
+			"description": "Expandable/collapsible section",
+			"container": true,
+			"valueType": "none",
+			"defaults": { "label": "New Collapsible Section", "items": [] },
+			"properties": []
+		},
+		{
+			"type": "Tab",
+			"category": "layout",
+			"label": "Tab",
+			"icon": "📑",
+			"description": "Tab panel (auto-groups)",
+			"container": true,
+			"valueType": "none",
+			"defaults": { "label": "New Tab", "items": [] },
+			"properties": []
+		},
+		{
+			"type": "FormLink",
+			"category": "advanced",
+			"label": "Form Link",
+			"icon": "🔗",
+			"description": "Link to another form by UUID",
+			"container": false,
+			"valueType": "string",
+			"defaults": { "label": "Related Form", "value": "" },
+			"properties": []
+		},
+		{
+			"type": "Table",
+			"category": "advanced",
+			"label": "Table",
+			"icon": "▦",
+			"description": "Flat list of records — select the table, then click any Input to add it as a column",
+			"container": true,
+			"valueType": "array",
+			"defaults": { "label": "New Table", "items": [{ "type": "TextInput", "label": "Column 1" }], "data": [] },
+			"properties": []
+		}
+	]
+}

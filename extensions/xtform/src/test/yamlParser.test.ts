@@ -1,161 +1,140 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
 import * as assert from 'assert';
-import { parseXtformDocument, updateYamlData, updateYamlDataMultiple } from '../parsers/yamlParser';
+import {
+	parseXtformDocument,
+	serializeXtformDocument,
+	updateNodeProperty,
+	updateNodeValue
+} from '../parsers/yamlParser';
 import { XtformParseError } from '../parsers/xtformDocument';
 
-suite('YAML Parser', () => {
-  const validDocument = `---
-uuid: f3a1d820-cc74-4e1b-9a2f-8b3e5c6d7f90
-title: Test Form
-description: A test form
-data:
-  f-001: "Test Value"
-  f-002: 42
-  f-003:
-    - uuid: "r-001"
-      data:
-        c-001: "nested value"
----
-[% Section uuid="s-001" label="Test Section" %]
-  [% TextInput uuid="f-001" label="Test Field" /%]
-[% /Section %]`;
+suite('YAML Parser (spec/xtform-format.md)', () => {
+	const validDocument = `type: Form
+uuid: "form-001"
+label: "Test Form"
+description: "A test form"
+instructions.on_change: "Recalculate totals"
+items:
+  - type: Section
+    uuid: "s-001"
+    label: "Test Section"
+    items:
+      - type: TextInput
+        uuid: "f-001"
+        label: "Test Field"
+        value: "Test Value"
+      - type: IntegerInput
+        uuid: "f-002"
+        value: 42
+`;
 
-  suite('parseXtformDocument', () => {
-    test('should parse valid document', () => {
-      const doc = parseXtformDocument(validDocument);
+	suite('parseXtformDocument', () => {
+		test('parses the hierarchy and unflattens dotted instruction keys', () => {
+			const doc = parseXtformDocument(validDocument);
 
-      assert.strictEqual(doc.uuid, 'f3a1d820-cc74-4e1b-9a2f-8b3e5c6d7f90');
-      assert.strictEqual(doc.meta.title, 'Test Form');
-      assert.strictEqual(doc.meta.description, 'A test form');
-      assert.strictEqual(doc.data['f-001'], 'Test Value');
-      assert.strictEqual(doc.data['f-002'], 42);
-      assert.ok(Array.isArray(doc.data['f-003']));
-      assert.ok(doc.template.includes('Section'));
-    });
+			assert.deepStrictEqual(
+				{
+					uuid: doc.uuid,
+					label: doc.label,
+					instructions: doc.instructions,
+					sectionItems: doc.items?.[0].items?.map(item => [item.uuid, item.value])
+				},
+				{
+					uuid: 'form-001',
+					label: 'Test Form',
+					instructions: { on_change: 'Recalculate totals' },
+					sectionItems: [['f-001', 'Test Value'], ['f-002', 42]]
+				}
+			);
+		});
 
-    test('should throw error on missing frontmatter markers', () => {
-      const invalidDoc = `uuid: test\ndata: {}`;
+		test('rejects invalid documents with XtformParseError', () => {
+			const invalid = [
+				'just a string',
+				'type: Section\nuuid: x',
+				'type: Form\nlabel: no uuid',
+				'type: Form\nuuid: [unmatched'
+			];
 
-      assert.throws(
-        () => parseXtformDocument(invalidDoc),
-        XtformParseError
-      );
-    });
+			assert.deepStrictEqual(
+				invalid.map(content => {
+					try {
+						parseXtformDocument(content);
+						return 'no error';
+					} catch (error) {
+						return error instanceof XtformParseError ? 'XtformParseError' : String(error);
+					}
+				}),
+				invalid.map(() => 'XtformParseError')
+			);
+		});
+	});
 
-    test('should throw error on missing uuid', () => {
-      const invalidDoc = `---
-title: Test
-data:
-  f-001: "value"
----
-template`;
+	suite('serializeXtformDocument', () => {
+		test('round-trips and writes dotted keys back to disk format', () => {
+			const doc = parseXtformDocument(validDocument);
+			const serialized = serializeXtformDocument(doc);
 
-      assert.throws(
-        () => parseXtformDocument(invalidDoc),
-        XtformParseError
-      );
-    });
+			assert.deepStrictEqual(
+				{ dotted: /instructions\.on_change"?:/.test(serialized), reparsed: parseXtformDocument(serialized) },
+				{ dotted: true, reparsed: doc }
+			);
+		});
 
-    test('should throw error on missing data field', () => {
-      const invalidDoc = `---
-uuid: test-uuid
-title: Test
----
-template`;
+		test('writes multi-line options as a literal block', () => {
+			const doc = parseXtformDocument(`type: Form
+uuid: "form-001"
+items:
+  - type: Select
+    uuid: "f-001"
+    options: "A\\nB\\n"
+`);
 
-      assert.throws(
-        () => parseXtformDocument(invalidDoc),
-        XtformParseError
-      );
-    });
+			assert.match(serializeXtformDocument(doc), /"?options"?: \|/);
+		});
+	});
 
-    test('should throw error on invalid YAML', () => {
-      const invalidDoc = `---
-uuid: test
-data: [unmatched
----
-template`;
+	suite('updateNodeValue', () => {
+		test('updates a nested value, bumps revision and leaves the original untouched', () => {
+			const doc = parseXtformDocument(validDocument);
+			const updated = updateNodeValue(doc, 'f-001', 'Updated Value');
 
-      assert.throws(
-        () => parseXtformDocument(invalidDoc),
-        XtformParseError
-      );
-    });
+			assert.deepStrictEqual(
+				{
+					updated: updated.items?.[0].items?.map(item => item.value),
+					revision: updated.revision,
+					original: doc.items?.[0].items?.[0].value,
+					uuidPreserved: updated.uuid
+				},
+				{ updated: ['Updated Value', 42], revision: 1, original: 'Test Value', uuidPreserved: 'form-001' }
+			);
+		});
 
-    test('should extract template correctly', () => {
-      const doc = parseXtformDocument(validDocument);
+		test('ignores an unknown uuid but still bumps revision', () => {
+			const doc = parseXtformDocument(validDocument);
+			const updated = updateNodeValue(doc, 'missing', 'x');
 
-      assert.ok(doc.template.includes('[% Section'));
-      assert.ok(doc.template.includes('[% TextInput'));
-      assert.ok(doc.template.includes('[% /Section %]'));
-    });
-  });
+			assert.deepStrictEqual(
+				{ items: updated.items, revision: updated.revision },
+				{ items: doc.items, revision: 1 }
+			);
+		});
+	});
 
-  suite('updateYamlData', () => {
-    test('should update single field value', () => {
-      const doc = parseXtformDocument(validDocument);
-      const updated = updateYamlData(doc, 'f-001', 'Updated Value');
-      const reparsed = parseXtformDocument(updated);
+	suite('updateNodeProperty', () => {
+		test('sets plain and dotted instruction properties', () => {
+			const doc = parseXtformDocument(validDocument);
+			const updated = updateNodeProperty(updateNodeProperty(doc, 'f-001', 'label', 'Renamed'), 'f-001', 'instructions.on_change', 'Check');
+			const field = updated.items?.[0].items?.[0];
 
-      assert.strictEqual(reparsed.data['f-001'], 'Updated Value');
-      assert.strictEqual(reparsed.data['f-002'], 42); // Other fields unchanged
-      assert.strictEqual(reparsed.uuid, doc.uuid); // UUID preserved
-      assert.ok(updated.includes('[% Section')); // Template preserved
-    });
-
-    test('should add new field if it does not exist', () => {
-      const doc = parseXtformDocument(validDocument);
-      const updated = updateYamlData(doc, 'f-new', 'New Value');
-      const reparsed = parseXtformDocument(updated);
-
-      assert.strictEqual(reparsed.data['f-new'], 'New Value');
-      assert.strictEqual(reparsed.data['f-001'], 'Test Value'); // Existing fields preserved
-    });
-
-    test('should preserve metadata fields', () => {
-      const doc = parseXtformDocument(validDocument);
-      const updated = updateYamlData(doc, 'f-001', 'Updated');
-      const reparsed = parseXtformDocument(updated);
-
-      assert.strictEqual(reparsed.meta.title, 'Test Form');
-      assert.strictEqual(reparsed.meta.description, 'A test form');
-    });
-
-    test('should preserve template content', () => {
-      const doc = parseXtformDocument(validDocument);
-      const updated = updateYamlData(doc, 'f-001', 'Updated');
-
-      assert.ok(updated.includes('[% Section uuid="s-001"'));
-      assert.ok(updated.includes('[% TextInput uuid="f-001"'));
-    });
-  });
-
-  suite('updateYamlDataMultiple', () => {
-    test('should update multiple fields at once', () => {
-      const doc = parseXtformDocument(validDocument);
-      const updated = updateYamlDataMultiple(doc, {
-        'f-001': 'Updated 1',
-        'f-002': 999,
-        'f-new': 'New Field'
-      });
-      const reparsed = parseXtformDocument(updated);
-
-      assert.strictEqual(reparsed.data['f-001'], 'Updated 1');
-      assert.strictEqual(reparsed.data['f-002'], 999);
-      assert.strictEqual(reparsed.data['f-new'], 'New Field');
-      assert.ok(Array.isArray(reparsed.data['f-003'])); // Unchanged field preserved
-    });
-
-    test('should preserve document structure', () => {
-      const doc = parseXtformDocument(validDocument);
-      const updated = updateYamlDataMultiple(doc, {
-        'f-001': 'Updated',
-        'f-002': 100
-      });
-      const reparsed = parseXtformDocument(updated);
-
-      assert.strictEqual(reparsed.uuid, doc.uuid);
-      assert.strictEqual(reparsed.meta.title, doc.meta.title);
-      assert.ok(updated.includes(doc.template));
-    });
-  });
+			assert.deepStrictEqual(
+				{ label: field?.label, instructions: field?.instructions, revision: updated.revision },
+				{ label: 'Renamed', instructions: { on_change: 'Check' }, revision: 2 }
+			);
+		});
+	});
 });

@@ -31,6 +31,7 @@ import {
   parseFormActionList,
   parseInteractionFormActions
 } from './formActions';
+import { ComponentRegistry } from './components';
 
 /**
  * Reads the form quick-menu actions declared by the xTaurida Agent
@@ -148,7 +149,8 @@ export class XtformEditorProvider implements vscode.CustomEditorProvider<XtformD
   public readonly onDidChangeCustomDocument = this._onDidChangeCustomDocument.event;
 
   constructor(
-    private readonly extensionUri: vscode.Uri
+    private readonly extensionUri: vscode.Uri,
+    private readonly catalog: ComponentRegistry
   ) { }
 
   /**
@@ -191,7 +193,7 @@ export class XtformEditorProvider implements vscode.CustomEditorProvider<XtformD
     });
 
     // Create editor instance
-    const editor = new XtformEditor(document, webviewPanel);
+    const editor = new XtformEditor(document, webviewPanel, this.catalog);
 
     // Dispose when panel closes
     webviewPanel.onDidDispose(() => {
@@ -274,9 +276,7 @@ export class XtformEditorProvider implements vscode.CustomEditorProvider<XtformD
   <div class="xtform-app">
     <div class="component-palette">
       <div class="palette-tabs">
-        <button class="palette-tab active" data-category="inputs">Inputs</button>
-        <button class="palette-tab" data-category="layout">Layout</button>
-        <button class="palette-tab" data-category="advanced">Advanced</button>
+        <!-- Tabs come from the component catalog (populated by webview script) -->
       </div>
       <div class="palette-components" id="palette-components">
         <!-- Populated dynamically by webview script -->
@@ -316,9 +316,13 @@ class XtformEditor extends Disposable {
 
   constructor(
     private readonly document: XtformDocument,
-    private readonly panel: vscode.WebviewPanel
+    private readonly panel: vscode.WebviewPanel,
+    private readonly catalog: ComponentRegistry
   ) {
     super();
+
+    // Re-send the catalog when a catalog file or registration changes
+    this._disposables.push(this.catalog.onDidChange(() => this.updateWebview()));
 
     // Listen for messages from webview
     this._disposables.push(
@@ -857,7 +861,8 @@ class XtformEditor extends Disposable {
       content: this.document.content,
       quickActions: getFormQuickActions(),
       applyAction: getFormApplyAction() ?? null,
-      interactionFormActions: getInteractionFormActions()
+      interactionFormActions: getInteractionFormActions(),
+      catalog: this.catalog.getSnapshot()
     });
   }
 }

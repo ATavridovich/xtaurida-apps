@@ -4,289 +4,22 @@
 import * as YAML from 'yaml';
 import { unflattenNode } from '../src/parsers/yamlParser';
 import { normalizeOptionsText, parseOptions } from '../src/parsers/options';
+import {
+  CatalogSnapshot,
+  ComponentPropertyDefinition,
+  createNodeFromDefinition,
+  getEditableProperties
+} from '../src/components/definitions';
 import { FormAction, InteractionFormActions, getInteractionActionsForForm } from '../src/formActions';
 
-// Type definitions matching backend
+import type { XtformDocument, XtformNode, XtformTableRow } from './types';
+import { draftStatusBadgeHtml, draftStatusClass, escapeHtml } from './htmlHelpers';
+import { renderNode } from './components';
 
-// Presence of `changes.kind` on the root document signals a pending draft —
-// see spec/xtdraft-format.md ("Detection"). The value itself is meaningful
-// to whichever Agent proposed the changes, not to the Viewer. The root is a
-// component like any other, so it can additionally carry its own
-// `status`/`prev`, rendered and resolved exactly like an item's
-// `XtformItemChanges`.
-interface XtformRootChanges {
-  kind: string;
-  status?: 'added' | 'removed' | 'modified';
-  prev?: XtformItemChangesPrev;
-}
-
-// Snapshot of a node's previous field values, carried on `changes.prev` for
-// a `modified` item — see spec/xtdraft-format.md ("Modified fields"). Only
-// fields that actually changed are present.
-interface XtformItemChangesPrev {
-  label?: string;
-  description?: string;
-  value?: any;
-  options?: string;
-  width?: string;
-  align?: 'left' | 'center' | 'right';
-  instructions?: Record<string, string>;
-}
-
-// Marks an individual item as part of a pending draft proposal — see
-// spec/xtdraft-format.md ("Rendering", "Field buttons").
-interface XtformItemChanges {
-  status: 'added' | 'removed' | 'modified';
-  prev?: XtformItemChangesPrev;
-}
-
-interface XtformNode {
-  type: string;
-  uuid: string;
-  label?: string;
-  description?: string;
-  instructions?: Record<string, string>;
-  width?: string;
-  align?: 'left' | 'center' | 'right';
-  value?: any;
-  options?: string;
-  items?: XtformNode[];
-  data?: any;
-  changes?: XtformItemChanges;
-}
-
-interface XtformDocument {
-  type: 'Form';
-  uuid: string;
-  label?: string;
-  description?: string;
-  prompt?: string;
-  elaborate_options?: string[];
-  instructions?: Record<string, string>;
-  items?: XtformNode[];
-  disable_quick_actions?: boolean;
-  show_apply_action?: boolean;
-  form_kind?: string;
-  revision?: number;
-  applied_revision?: number | null;
-  changes?: XtformRootChanges;
-}
-
-// A single record in a Table component's `data` array. Field values are
-// keyed by the uuid of the column definition (a node in the Table's
-// `items`) they belong to.
-interface XtformTableRow {
-  uuid: string;
-  props?: Record<string, any>;
-  data?: Record<string, any>;
-}
-
-// Component Registry for Designer Palette
-interface ComponentRegistryEntry {
-  type: string;
-  category: 'inputs' | 'layout' | 'advanced';
-  label: string;
-  icon: string;
-  description: string;
-  createNode: (uuid: string) => XtformNode;
-}
-
-const COMPONENT_REGISTRY: ComponentRegistryEntry[] = [
-  // Input Components
-  {
-    type: 'TextInput',
-    category: 'inputs',
-    label: 'Text Input',
-    icon: '📝',
-    description: 'Single-line text field',
-    createNode: (uuid: string): XtformNode => ({
-      type: 'TextInput',
-      uuid,
-      label: 'New Text Input',
-      value: ''
-    })
-  },
-  {
-    type: 'TextArea',
-    category: 'inputs',
-    label: 'Text Area',
-    icon: '📄',
-    description: 'Multi-line text input',
-    createNode: (uuid: string): XtformNode => ({
-      type: 'TextArea',
-      uuid,
-      label: 'New Text Area',
-      value: ''
-    })
-  },
-  {
-    type: 'IntegerInput',
-    category: 'inputs',
-    label: 'Integer',
-    icon: '🔢',
-    description: 'Whole number input',
-    createNode: (uuid: string): XtformNode => ({
-      type: 'IntegerInput',
-      uuid,
-      label: 'New Integer',
-      value: 0
-    })
-  },
-  {
-    type: 'DecimalInput',
-    category: 'inputs',
-    label: 'Decimal',
-    icon: '💰',
-    description: 'Decimal number input',
-    createNode: (uuid: string): XtformNode => ({
-      type: 'DecimalInput',
-      uuid,
-      label: 'New Decimal',
-      value: 0.0
-    })
-  },
-  {
-    type: 'Checkbox',
-    category: 'inputs',
-    label: 'Checkbox',
-    icon: '☑',
-    description: 'Boolean yes/no field',
-    createNode: (uuid: string): XtformNode => ({
-      type: 'Checkbox',
-      uuid,
-      label: 'New Checkbox',
-      value: false
-    })
-  },
-  {
-    type: 'DatePicker',
-    category: 'inputs',
-    label: 'Date Picker',
-    icon: '📅',
-    description: 'Date selection',
-    createNode: (uuid: string): XtformNode => ({
-      type: 'DatePicker',
-      uuid,
-      label: 'Select Date',
-      value: new Date().toISOString().split('T')[0]
-    })
-  },
-  {
-    type: 'TimePicker',
-    category: 'inputs',
-    label: 'Time Picker',
-    icon: '🕐',
-    description: 'Time selection',
-    createNode: (uuid: string): XtformNode => ({
-      type: 'TimePicker',
-      uuid,
-      label: 'Select Time',
-      value: '12:00'
-    })
-  },
-  {
-    type: 'Select',
-    category: 'inputs',
-    label: 'Select',
-    icon: '▼',
-    description: 'Dropdown selection',
-    createNode: (uuid: string): XtformNode => ({
-      type: 'Select',
-      uuid,
-      label: 'New Select',
-      options: 'Option 1\nOption 2\nOption 3\n',
-      value: 'Option 1'
-    })
-  },
-  {
-    type: 'RadioGroup',
-    category: 'inputs',
-    label: 'Radio Group',
-    icon: '◉',
-    description: 'Single choice from options',
-    createNode: (uuid: string): XtformNode => ({
-      type: 'RadioGroup',
-      uuid,
-      label: 'Choose One',
-      options: 'Option 1\nOption 2\nOption 3\n',
-      value: 'Option 1'
-    })
-  },
-  // Layout Components
-  {
-    type: 'Section',
-    category: 'layout',
-    label: 'Section',
-    icon: '📦',
-    description: 'Visual grouping container',
-    createNode: (uuid: string): XtformNode => ({
-      type: 'Section',
-      uuid,
-      label: 'New Section',
-      items: []
-    })
-  },
-  {
-    type: 'CollapsibleSection',
-    category: 'layout',
-    label: 'Collapsible',
-    icon: '📁',
-    description: 'Expandable/collapsible section',
-    createNode: (uuid: string): XtformNode => ({
-      type: 'CollapsibleSection',
-      uuid,
-      label: 'New Collapsible Section',
-      items: []
-    })
-  },
-  {
-    type: 'Tab',
-    category: 'layout',
-    label: 'Tab',
-    icon: '📑',
-    description: 'Tab panel (auto-groups)',
-    createNode: (uuid: string): XtformNode => ({
-      type: 'Tab',
-      uuid,
-      label: 'New Tab',
-      items: []
-    })
-  },
-  // Advanced Components
-  {
-    type: 'FormLink',
-    category: 'advanced',
-    label: 'Form Link',
-    icon: '🔗',
-    description: 'Link to another form by UUID',
-    createNode: (uuid: string): XtformNode => ({
-      type: 'FormLink',
-      uuid,
-      label: 'Related Form',
-      value: ''
-    })
-  },
-  {
-    type: 'Table',
-    category: 'advanced',
-    label: 'Table',
-    icon: '▦',
-    description: 'Flat list of records — select the table, then click any Input to add it as a column',
-    createNode: (uuid: string): XtformNode => ({
-      type: 'Table',
-      uuid,
-      label: 'New Table',
-      items: [
-        {
-          type: 'TextInput',
-          uuid: generateUuid(),
-          label: 'Column 1'
-        }
-      ],
-      data: []
-    })
-  }
-];
+// The component catalog (palette, defaults, editable properties) is sent by the
+// extension host with every 'update' message — see src/components/definitions.ts.
+let catalog: CatalogSnapshot = { categories: [], commonProperties: [], components: [] };
+let activePaletteCategory: string | null = null;
 
 // Global state
 let currentDoc: XtformDocument | null = null;
@@ -363,12 +96,6 @@ function sendRunInteractionAction(command: string): void {
 
 // === RENDERING FUNCTIONS ===
 
-function escapeHtml(text: string): string {
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
-}
-
 // === DRAFT RENDERING (spec/xtdraft-format.md) ===
 // Applied by every render*() function below to whichever node it renders: a
 // color class on the item's outer wrapper based on `changes.status`, plus a
@@ -378,15 +105,6 @@ function escapeHtml(text: string): string {
 // The root document is a component like any other and can carry the same
 // `changes.status` (see `XtformRootChanges`), so every function below that
 // renders or resolves it accepts `XtformNode | XtformDocument`.
-
-function draftStatusClass(node: XtformNode | XtformDocument): string {
-  switch (node.changes?.status) {
-    case 'added': return ' xtform-draft-added';
-    case 'removed': return ' xtform-draft-removed';
-    case 'modified': return ' xtform-draft-modified';
-    default: return '';
-  }
-}
 
 // Every added/removed/modified item is highlighted (`draftStatusClass`) and
 // carries a small status badge — "A", "R" or "M" — right after its title
@@ -452,20 +170,6 @@ function getModifiedEntries(node: XtformNode | XtformDocument): ModifiedEntry[] 
   }
 
   return entries;
-}
-
-// Inline status badge ("A" / "R" / "M") — see `setupStatusBadges` for what
-// clicking it does.
-function draftStatusBadgeHtml(node: XtformNode | XtformDocument): string {
-  const status = node.changes?.status;
-  if (!status) {
-    return '';
-  }
-
-  const letter = status === 'added' ? 'A' : status === 'removed' ? 'R' : 'M';
-  const title = status === 'added' ? 'Added' : status === 'removed' ? 'Removed' : 'Modified';
-
-  return ` <button type="button" class="xtform-status-badge xtform-status-badge-${status}" data-uuid="${node.uuid}" title="${title}">${letter}</button>`;
 }
 
 // Tracks whichever of the metadata popup or the added/removed status popup
@@ -648,334 +352,6 @@ function setupStatusBadges(): void {
       }
     });
   });
-}
-
-function renderNode(node: XtformNode): string {
-  const handlers: Record<string, (node: XtformNode) => string> = {
-    'TextInput': renderTextInput,
-    'TextArea': renderTextArea,
-    'IntegerInput': renderIntegerInput,
-    'DecimalInput': renderDecimalInput,
-    'Checkbox': renderCheckbox,
-    'DatePicker': renderDatePicker,
-    'TimePicker': renderTimePicker,
-    'Select': renderSelect,
-    'RadioGroup': renderRadioGroup,
-    'Section': renderSection,
-    'CollapsibleSection': renderCollapsibleSection,
-    'Tab': renderTab,
-    'FormLink': renderFormLink,
-    'Table': renderTable,
-  };
-
-  const handler = handlers[node.type];
-  if (!handler) {
-    return renderUnknown(node);
-  }
-
-  return handler(node);
-}
-
-function renderTextInput(node: XtformNode): string {
-  return `
-    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
-      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ''}
-      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ''}
-      <input
-        type="text"
-        class="xtform-input"
-        data-uuid="${node.uuid}"
-        value="${escapeHtml(String(node.value || ''))}"
-      />
-    </div>
-  `;
-}
-
-function renderTextArea(node: XtformNode): string {
-  return `
-    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
-      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ''}
-      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ''}
-      <textarea
-        class="xtform-textarea"
-        data-uuid="${node.uuid}"
-      >${escapeHtml(String(node.value || ''))}</textarea>
-    </div>
-  `;
-}
-
-function renderIntegerInput(node: XtformNode): string {
-  return `
-    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
-      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ''}
-      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ''}
-      <input
-        type="number"
-        step="1"
-        class="xtform-input"
-        data-uuid="${node.uuid}"
-        value="${node.value || 0}"
-      />
-    </div>
-  `;
-}
-
-function renderDecimalInput(node: XtformNode): string {
-  return `
-    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
-      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ''}
-      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ''}
-      <input
-        type="number"
-        step="0.01"
-        class="xtform-input"
-        data-uuid="${node.uuid}"
-        value="${node.value || 0.0}"
-      />
-    </div>
-  `;
-}
-
-function renderCheckbox(node: XtformNode): string {
-  const checked = node.value === true ? 'checked' : '';
-  return `
-    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
-      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ''}
-      <label class="xtform-checkbox-label">
-        <input
-          type="checkbox"
-          class="xtform-checkbox"
-          data-uuid="${node.uuid}"
-          ${checked}
-        />
-        ${node.label ? escapeHtml(node.label) : 'Checkbox'}${draftStatusBadgeHtml(node)}
-      </label>
-    </div>
-  `;
-}
-
-function renderDatePicker(node: XtformNode): string {
-  return `
-    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
-      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ''}
-      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ''}
-      <input
-        type="date"
-        class="xtform-input"
-        data-uuid="${node.uuid}"
-        value="${node.value || ''}"
-      />
-    </div>
-  `;
-}
-
-function renderTimePicker(node: XtformNode): string {
-  return `
-    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
-      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ''}
-      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ''}
-      <input
-        type="time"
-        class="xtform-input"
-        data-uuid="${node.uuid}"
-        value="${node.value || '12:00'}"
-      />
-    </div>
-  `;
-}
-
-function renderSelect(node: XtformNode): string {
-  const options = parseOptions(node.options);
-  const optionsHtml = options.map(opt =>
-    `<option value="${escapeHtml(opt)}" ${node.value === opt ? 'selected' : ''}>${escapeHtml(opt)}</option>`
-  ).join('');
-
-  return `
-    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
-      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ''}
-      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ''}
-      <select class="xtform-select" data-uuid="${node.uuid}">
-        ${optionsHtml}
-      </select>
-    </div>
-  `;
-}
-
-function renderRadioGroup(node: XtformNode): string {
-  const options = parseOptions(node.options);
-  const optionsHtml = options.map((opt, idx) => {
-    const radioId = `${node.uuid}-${idx}`;
-    return `
-      <label class="xtform-radio-label">
-        <input
-          type="radio"
-          class="xtform-radio"
-          name="${node.uuid}"
-          data-uuid="${node.uuid}"
-          value="${escapeHtml(opt)}"
-          ${node.value === opt ? 'checked' : ''}
-        />
-        ${escapeHtml(opt)}
-      </label>
-    `;
-  }).join('');
-
-  return `
-    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
-      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ''}
-      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ''}
-      <div class="xtform-radio-group">
-        ${optionsHtml}
-      </div>
-    </div>
-  `;
-}
-
-function renderSection(node: XtformNode): string {
-  const childrenHtml = node.items
-    ? node.items.map(child => renderNode(child)).join('\n')
-    : '';
-
-  return `
-    <div class="xtform-section xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
-      ${node.label ? `<h2 class="xtform-section-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</h2>` : ''}
-      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ''}
-      <div class="xtform-section-content">
-        ${childrenHtml}
-      </div>
-    </div>
-  `;
-}
-
-function renderCollapsibleSection(node: XtformNode): string {
-  const childrenHtml = node.items
-    ? node.items.map(child => renderNode(child)).join('\n')
-    : '';
-
-  return `
-    <details class="xtform-collapsible-section xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}" open>
-      <summary>${node.label ? escapeHtml(node.label) : 'Collapsible Section'}${draftStatusBadgeHtml(node)}</summary>
-      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ''}
-      <div class="xtform-section-content">
-        ${childrenHtml}
-      </div>
-    </details>
-  `;
-}
-
-function renderTab(node: XtformNode): string {
-  const childrenHtml = node.items
-    ? node.items.map(child => renderNode(child)).join('\n')
-    : '';
-
-  return `
-    <div class="xtform-tab xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
-      <div class="xtform-tab-label">${node.label ? escapeHtml(node.label) : 'Tab'}${draftStatusBadgeHtml(node)}</div>
-      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ''}
-      <div class="xtform-tab-content">
-        ${childrenHtml}
-      </div>
-    </div>
-  `;
-}
-
-function renderFormLink(node: XtformNode): string {
-  const displayValue = node.value ? `Form: ${escapeHtml(String(node.value))}` : '';
-
-  return `
-    <div class="xtform-field xtform-formlink xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
-      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ''}
-      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ''}
-      <div class="xtform-formlink-container">
-        <div class="xtform-formlink-value">${displayValue}</div>
-        <div class="xtform-formlink-buttons">
-          <button class="xtform-button xtform-formlink-select" data-uuid="${node.uuid}" data-action="select">Select</button>
-          <button class="xtform-button xtform-formlink-create" data-uuid="${node.uuid}" data-action="create">Create</button>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-// Renders the editable control for one Table cell, matching the column's
-// component type. Falls back to a plain text input for any unrecognized
-// (or default TextInput) column type.
-function renderCellInput(column: XtformNode, row: XtformTableRow): string {
-  const value = row.data ? row.data[column.uuid] : undefined;
-  const commonAttrs = `class="xtform-cell-input" data-row-uuid="${row.uuid}" data-col-uuid="${column.uuid}"`;
-
-  switch (column.type) {
-    case 'IntegerInput':
-      return `<input type="number" step="1" ${commonAttrs} value="${value ?? 0}" />`;
-    case 'DecimalInput':
-      return `<input type="number" step="0.01" ${commonAttrs} value="${value ?? 0}" />`;
-    case 'Checkbox':
-      return `<input type="checkbox" class="xtform-cell-checkbox" data-row-uuid="${row.uuid}" data-col-uuid="${column.uuid}" ${value === true ? 'checked' : ''} />`;
-    case 'DatePicker':
-      return `<input type="date" ${commonAttrs} value="${escapeHtml(String(value ?? ''))}" />`;
-    case 'TimePicker':
-      return `<input type="time" ${commonAttrs} value="${escapeHtml(String(value ?? ''))}" />`;
-    case 'Select':
-    case 'RadioGroup': {
-      const options = parseOptions(column.options);
-      const optionsHtml = options.map(opt =>
-        `<option value="${escapeHtml(opt)}" ${value === opt ? 'selected' : ''}>${escapeHtml(opt)}</option>`
-      ).join('');
-      return `<select ${commonAttrs}>${optionsHtml}</select>`;
-    }
-    case 'TextArea':
-      return `<textarea class="xtform-cell-input xtform-cell-textarea" data-row-uuid="${row.uuid}" data-col-uuid="${column.uuid}">${escapeHtml(String(value ?? ''))}</textarea>`;
-    case 'TextInput':
-    default:
-      return `<input type="text" ${commonAttrs} value="${escapeHtml(String(value ?? ''))}" />`;
-  }
-}
-
-function renderTable(node: XtformNode): string {
-  const columns = node.items || [];
-  const rows: XtformTableRow[] = Array.isArray(node.data) ? node.data : [];
-
-  const headerHtml = columns.map(col => `
-    <th class="xtform-table-col-header xtform-component" data-uuid="${col.uuid}">${escapeHtml(col.label || col.type)}</th>
-  `).join('');
-
-  const rowsHtml = rows.map(row => `
-    <tr data-row-uuid="${row.uuid}">
-      ${columns.map(col => `<td>${renderCellInput(col, row)}</td>`).join('')}
-      <td class="xtform-table-row-actions">
-        <button class="xtform-table-row-delete" data-row-uuid="${row.uuid}" title="Delete row">✕</button>
-      </td>
-    </tr>
-  `).join('');
-
-  const emptyRowHtml = `<tr class="xtform-table-empty-row"><td colspan="${columns.length + 1}">No rows yet</td></tr>`;
-
-  return `
-    <div class="xtform-field xtform-table xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
-      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ''}
-      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ''}
-      <table class="xtform-table-grid" data-table-uuid="${node.uuid}">
-        <thead>
-          <tr>
-            ${headerHtml}
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rowsHtml || emptyRowHtml}
-        </tbody>
-      </table>
-      <button class="xtform-table-add-row" data-table-uuid="${node.uuid}">+ Add Row</button>
-    </div>
-  `;
-}
-
-function renderUnknown(node: XtformNode): string {
-  return `
-    <div class="xtform-component-unknown xtform-component" data-uuid="${node.uuid}">
-      Unknown component type: ${escapeHtml(node.type)}
-    </div>
-  `;
 }
 
 // Group consecutive Tab elements into TabbedSection
@@ -1260,6 +636,10 @@ function renderPropertyEditor(uuid: string): void {
     ? 'This component has pending changes — resolve them via its status badge first'
     : '';
 
+  const propertyFieldsHtml = getEditableProperties(catalog, node.type)
+    .map(property => renderPropertyField(property, node as unknown as Record<string, unknown>))
+    .join('');
+
   const html = `
     <div class="property-form">
       <div class="property-section">
@@ -1272,34 +652,7 @@ function renderPropertyEditor(uuid: string): void {
         <input type="text" class="property-input" value="${node.uuid}" readonly />
       </div>
 
-      <div class="property-section">
-        <label class="property-label">Label</label>
-        <input
-          type="text"
-          class="property-input"
-          id="prop-label"
-          value="${escapeHtml(node.label || '')}"
-        />
-      </div>
-
-      <div class="property-section">
-        <label class="property-label">Description</label>
-        <textarea
-          class="property-textarea"
-          id="prop-description"
-        >${escapeHtml(node.description || '')}</textarea>
-      </div>
-
-      ${node.type === 'Select' || node.type === 'RadioGroup' ? `
-      <div class="property-section">
-        <label class="property-label" for="prop-options">Options (One per Line)</label>
-        <textarea
-          class="property-textarea"
-          id="prop-options"
-          rows="5"
-        >${escapeHtml(parseOptions(node.options).join('\n'))}</textarea>
-      </div>
-      ` : ''}
+      ${propertyFieldsHtml}
 
       ${node.type !== 'Form' ? `
       <div class="property-actions">
@@ -1314,29 +667,33 @@ function renderPropertyEditor(uuid: string): void {
   setupPropertyEditorListeners(uuid);
 }
 
+function renderPropertyField(property: ComponentPropertyDefinition, node: Record<string, unknown>): string {
+  const raw = node[property.key];
+  const text = typeof raw === 'string' ? raw : '';
+  const id = `prop-${escapeHtml(property.key)}`;
+  const label = `<label class="property-label" for="${id}">${escapeHtml(property.label)}</label>`;
+  switch (property.editor) {
+    case 'text':
+      return `<div class="property-section">${label}
+        <input type="text" class="property-input" id="${id}" value="${escapeHtml(text)}" /></div>`;
+    case 'textarea':
+      return `<div class="property-section">${label}
+        <textarea class="property-textarea" id="${id}">${escapeHtml(text)}</textarea></div>`;
+    case 'options':
+      return `<div class="property-section">${label}
+        <textarea class="property-textarea" id="${id}" rows="5">${escapeHtml(parseOptions(text).join('\n'))}</textarea></div>`;
+  }
+}
+
 function setupPropertyEditorListeners(uuid: string): void {
-  // Label (Form and every other node type alike)
-  const labelInput = document.getElementById('prop-label') as HTMLInputElement;
-  if (labelInput) {
-    labelInput.addEventListener('input', () => {
-      sendUpdateProperty(uuid, 'label', labelInput.value);
-    });
-  }
-
-  // Description
-  const descInput = document.getElementById('prop-description') as HTMLTextAreaElement;
-  if (descInput) {
-    descInput.addEventListener('input', () => {
-      sendUpdateProperty(uuid, 'description', descInput.value);
-    });
-  }
-
-  // Options
-  const optionsInput = document.getElementById('prop-options') as HTMLTextAreaElement;
-  if (optionsInput) {
-    optionsInput.addEventListener('input', () => {
-      sendUpdateProperty(uuid, 'options', normalizeOptionsText(optionsInput.value));
-    });
+  const node = currentDoc ? findNode(currentDoc, uuid) : null;
+  if (node) {
+    for (const property of getEditableProperties(catalog, node.type)) {
+      const input = document.getElementById(`prop-${property.key}`) as HTMLInputElement | HTMLTextAreaElement | null;
+      input?.addEventListener('input', () => {
+        sendUpdateProperty(uuid, property.key, property.editor === 'options' ? normalizeOptionsText(input.value) : input.value);
+      });
+    }
   }
 
   // Delete button
@@ -1360,18 +717,42 @@ function setupPropertyEditorListeners(uuid: string): void {
 
 // === COMPONENT PALETTE ===
 
-function renderComponentPalette(category: string): void {
+/** Renders the palette tabs from the catalog categories, keeping the active one if it still exists. */
+function renderPaletteTabs(): void {
+  const tabs = document.querySelector('.palette-tabs');
+  if (!tabs) return;
+
+  const categories = catalog.categories.filter(category => catalog.components.some(c => c.category === category.id));
+  if (!categories.some(category => category.id === activePaletteCategory)) {
+    activePaletteCategory = categories.length > 0 ? categories[0].id : null;
+  }
+
+  tabs.innerHTML = categories.map(category => `
+    <button class="palette-tab ${category.id === activePaletteCategory ? 'active' : ''}" data-category="${escapeHtml(category.id)}">${escapeHtml(category.label)}</button>
+  `).join('');
+
+  tabs.querySelectorAll('.palette-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      activePaletteCategory = tab.getAttribute('data-category');
+      renderPaletteTabs();
+    });
+  });
+
+  renderComponentPalette(activePaletteCategory);
+}
+
+function renderComponentPalette(category: string | null): void {
   const container = document.getElementById('palette-components');
   if (!container) return;
 
-  const components = COMPONENT_REGISTRY.filter(c => c.category === category);
+  const components = catalog.components.filter(c => c.category === category);
 
   container.innerHTML = components.map(comp => `
     <button class="palette-component"
-            data-type="${comp.type}"
-            title="${comp.description}">
-      <span class="component-icon">${comp.icon}</span>
-      <span class="component-label">${comp.label}</span>
+            data-type="${escapeHtml(comp.type)}"
+            title="${escapeHtml(comp.description)}">
+      <span class="component-icon">${escapeHtml(comp.icon)}</span>
+      <span class="component-label">${escapeHtml(comp.label)}</span>
     </button>
   `).join('');
 
@@ -1387,11 +768,11 @@ function renderComponentPalette(category: string): void {
 }
 
 function handleAddComponent(type: string): void {
-  const definition = COMPONENT_REGISTRY.find(c => c.type === type);
+  const definition = catalog.components.find(c => c.type === type);
   if (!definition) return;
 
   const uuid = generateUuid();
-  const node = definition.createNode(uuid);
+  const node = createNodeFromDefinition(definition, uuid, generateUuid) as unknown as XtformNode;
 
   // Determine parent: if component is selected and is a container, add as child
   // Otherwise add to root
@@ -1448,9 +829,10 @@ function generateUuid(): string {
 }
 
 function isContainer(type: string): boolean {
-  // 'Table' is included so that selecting a Table and clicking any Input
-  // component in the palette adds it as a new column (see handleAddComponent).
-  return ['Section', 'CollapsibleSection', 'Tab', 'Form', 'Table'].includes(type);
+  // Containers are declared in the catalog (`container: true`). A Table is one
+  // so that selecting it and clicking any Input component in the palette adds
+  // it as a new column (see handleAddComponent).
+  return type === 'Form' || catalog.components.some(c => c.type === type && c.container);
 }
 
 function findNode(doc: XtformDocument, uuid: string): XtformNode | XtformDocument | null {
@@ -1645,6 +1027,10 @@ window.addEventListener('message', event => {
         const selectionStart = (hasFocus && 'selectionStart' in activeElement!) ? activeElement!.selectionStart : null;
         const selectionEnd = (hasFocus && 'selectionEnd' in activeElement!) ? activeElement!.selectionEnd : null;
 
+        if (message.catalog && JSON.stringify(message.catalog) !== JSON.stringify(catalog)) {
+          catalog = message.catalog as CatalogSnapshot;
+          renderPaletteTabs();
+        }
         quickActions = Array.isArray(message.quickActions) ? message.quickActions : [];
         applyAction = message.applyAction ?? null;
         interactionFormActions = message.interactionFormActions ?? {};
@@ -1712,24 +1098,6 @@ window.addEventListener('message', event => {
 
 // Initialize on load
 document.addEventListener('DOMContentLoaded', () => {
-  // Setup palette tabs
-  document.querySelectorAll('.palette-tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-      // Update active tab
-      document.querySelectorAll('.palette-tab').forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-
-      // Render components for selected category
-      const category = tab.getAttribute('data-category');
-      if (category) {
-        renderComponentPalette(category as any);
-      }
-    });
-  });
-
-  // Render initial palette (inputs)
-  renderComponentPalette('inputs');
-
   // Setup property editor collapse
   setupPropertyEditorCollapse();
 

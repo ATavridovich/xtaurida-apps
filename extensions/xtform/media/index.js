@@ -6307,6 +6307,47 @@ ${end.comment}` : end.comment;
     return formatOptions(text.split(/\r?\n/).map((option) => option.trim()).filter((option) => option.length > 0));
   }
 
+  // src/components/definitions.ts
+  function isRecord(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  }
+  function getEditableProperties(snapshot, type) {
+    const component = snapshot.components.find((candidate) => candidate.type === type);
+    return [...snapshot.commonProperties, ...component?.properties ?? []];
+  }
+  function instantiate(value, today, generateUuid2) {
+    if (value === "$today") {
+      return today;
+    }
+    if (Array.isArray(value)) {
+      return value.map((entry) => instantiate(entry, today, generateUuid2));
+    }
+    if (isRecord(value)) {
+      const result = {};
+      for (const [key, entry] of Object.entries(value)) {
+        result[key] = instantiate(entry, today, generateUuid2);
+      }
+      return result;
+    }
+    return value;
+  }
+  function assignChildUuids(items, generateUuid2) {
+    if (!Array.isArray(items)) {
+      return;
+    }
+    for (const item of items) {
+      if (isRecord(item)) {
+        item.uuid = typeof item.uuid === "string" ? item.uuid : generateUuid2();
+        assignChildUuids(item.items, generateUuid2);
+      }
+    }
+  }
+  function createNodeFromDefinition(component, uuid, generateUuid2, today = (/* @__PURE__ */ new Date()).toISOString().split("T")[0]) {
+    const defaults = instantiate(component.defaults, today, generateUuid2);
+    assignChildUuids(defaults.items, generateUuid2);
+    return { type: component.type, uuid, ...defaults };
+  }
+
   // src/formActions.ts
   function getInteractionActionsForForm(actions, formKind) {
     if (!formKind || !Object.prototype.hasOwnProperty.call(actions, formKind)) {
@@ -6315,249 +6356,9 @@ ${end.comment}` : end.comment;
     return actions[formKind];
   }
 
-  // webview-src/index.ts
-  var COMPONENT_REGISTRY = [
-    // Input Components
-    {
-      type: "TextInput",
-      category: "inputs",
-      label: "Text Input",
-      icon: "\u{1F4DD}",
-      description: "Single-line text field",
-      createNode: (uuid) => ({
-        type: "TextInput",
-        uuid,
-        label: "New Text Input",
-        value: ""
-      })
-    },
-    {
-      type: "TextArea",
-      category: "inputs",
-      label: "Text Area",
-      icon: "\u{1F4C4}",
-      description: "Multi-line text input",
-      createNode: (uuid) => ({
-        type: "TextArea",
-        uuid,
-        label: "New Text Area",
-        value: ""
-      })
-    },
-    {
-      type: "IntegerInput",
-      category: "inputs",
-      label: "Integer",
-      icon: "\u{1F522}",
-      description: "Whole number input",
-      createNode: (uuid) => ({
-        type: "IntegerInput",
-        uuid,
-        label: "New Integer",
-        value: 0
-      })
-    },
-    {
-      type: "DecimalInput",
-      category: "inputs",
-      label: "Decimal",
-      icon: "\u{1F4B0}",
-      description: "Decimal number input",
-      createNode: (uuid) => ({
-        type: "DecimalInput",
-        uuid,
-        label: "New Decimal",
-        value: 0
-      })
-    },
-    {
-      type: "Checkbox",
-      category: "inputs",
-      label: "Checkbox",
-      icon: "\u2611",
-      description: "Boolean yes/no field",
-      createNode: (uuid) => ({
-        type: "Checkbox",
-        uuid,
-        label: "New Checkbox",
-        value: false
-      })
-    },
-    {
-      type: "DatePicker",
-      category: "inputs",
-      label: "Date Picker",
-      icon: "\u{1F4C5}",
-      description: "Date selection",
-      createNode: (uuid) => ({
-        type: "DatePicker",
-        uuid,
-        label: "Select Date",
-        value: (/* @__PURE__ */ new Date()).toISOString().split("T")[0]
-      })
-    },
-    {
-      type: "TimePicker",
-      category: "inputs",
-      label: "Time Picker",
-      icon: "\u{1F550}",
-      description: "Time selection",
-      createNode: (uuid) => ({
-        type: "TimePicker",
-        uuid,
-        label: "Select Time",
-        value: "12:00"
-      })
-    },
-    {
-      type: "Select",
-      category: "inputs",
-      label: "Select",
-      icon: "\u25BC",
-      description: "Dropdown selection",
-      createNode: (uuid) => ({
-        type: "Select",
-        uuid,
-        label: "New Select",
-        options: "Option 1\nOption 2\nOption 3\n",
-        value: "Option 1"
-      })
-    },
-    {
-      type: "RadioGroup",
-      category: "inputs",
-      label: "Radio Group",
-      icon: "\u25C9",
-      description: "Single choice from options",
-      createNode: (uuid) => ({
-        type: "RadioGroup",
-        uuid,
-        label: "Choose One",
-        options: "Option 1\nOption 2\nOption 3\n",
-        value: "Option 1"
-      })
-    },
-    // Layout Components
-    {
-      type: "Section",
-      category: "layout",
-      label: "Section",
-      icon: "\u{1F4E6}",
-      description: "Visual grouping container",
-      createNode: (uuid) => ({
-        type: "Section",
-        uuid,
-        label: "New Section",
-        items: []
-      })
-    },
-    {
-      type: "CollapsibleSection",
-      category: "layout",
-      label: "Collapsible",
-      icon: "\u{1F4C1}",
-      description: "Expandable/collapsible section",
-      createNode: (uuid) => ({
-        type: "CollapsibleSection",
-        uuid,
-        label: "New Collapsible Section",
-        items: []
-      })
-    },
-    {
-      type: "Tab",
-      category: "layout",
-      label: "Tab",
-      icon: "\u{1F4D1}",
-      description: "Tab panel (auto-groups)",
-      createNode: (uuid) => ({
-        type: "Tab",
-        uuid,
-        label: "New Tab",
-        items: []
-      })
-    },
-    // Advanced Components
-    {
-      type: "FormLink",
-      category: "advanced",
-      label: "Form Link",
-      icon: "\u{1F517}",
-      description: "Link to another form by UUID",
-      createNode: (uuid) => ({
-        type: "FormLink",
-        uuid,
-        label: "Related Form",
-        value: ""
-      })
-    },
-    {
-      type: "Table",
-      category: "advanced",
-      label: "Table",
-      icon: "\u25A6",
-      description: "Flat list of records \u2014 select the table, then click any Input to add it as a column",
-      createNode: (uuid) => ({
-        type: "Table",
-        uuid,
-        label: "New Table",
-        items: [
-          {
-            type: "TextInput",
-            uuid: generateUuid(),
-            label: "Column 1"
-          }
-        ],
-        data: []
-      })
-    }
-  ];
-  var currentDoc = null;
-  var selectedUuid = null;
-  var vscode = acquireVsCodeApi();
-  var quickActions = [];
-  var openQuickMenu = null;
-  var applyAction = null;
-  var interactionFormActions = {};
-  function closeQuickMenu() {
-    if (openQuickMenu) {
-      openQuickMenu.remove();
-      openQuickMenu = null;
-    }
-  }
-  function toggleQuickMenu(anchor) {
-    if (openQuickMenu) {
-      closeQuickMenu();
-      return;
-    }
-    const menu = document.createElement("div");
-    menu.className = "xtform-quick-menu";
-    menu.innerHTML = quickActions.map(
-      (action) => `<button class="xtform-quick-menu-item" data-command="${escapeHtml(action.command)}">${escapeHtml(action.title)}</button>`
-    ).join("");
-    menu.querySelectorAll(".xtform-quick-menu-item").forEach((item) => {
-      item.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const command = item.getAttribute("data-command");
-        if (command) {
-          sendRunCommand(command);
-        }
-        closeQuickMenu();
-      });
-    });
-    anchor.appendChild(menu);
-    openQuickMenu = menu;
-  }
-  function sendRunCommand(command, args) {
-    vscode.postMessage({ type: "runCommand", command, args });
-  }
-  function sendRunInteractionAction(command) {
-    vscode.postMessage({ type: "runInteractionAction", command });
-  }
+  // webview-src/htmlHelpers.ts
   function escapeHtml(text) {
-    const div = document.createElement("div");
-    div.textContent = text;
-    return div.innerHTML;
+    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
   function draftStatusClass(node) {
     switch (node.changes?.status) {
@@ -6571,38 +6372,6 @@ ${end.comment}` : end.comment;
         return "";
     }
   }
-  var MODIFIED_DIFF_FIELD_ORDER = ["label", "description", "options", "width", "align"];
-  function formatDiffValue(value, key) {
-    if (value === void 0 || value === null || value === "") {
-      return '""';
-    }
-    if (key === "options" && typeof value === "string") {
-      return parseOptions2(value).map((option) => `"${option}"`).join(", ");
-    }
-    return typeof value === "string" ? `"${value}"` : String(value);
-  }
-  function getModifiedEntries(node) {
-    const prev = node.changes?.prev;
-    if (!prev) {
-      return [];
-    }
-    const entries = [];
-    const nodeFields = node;
-    if ("value" in prev) {
-      entries.push({ key: "value", prevValue: prev.value, currValue: nodeFields.value });
-    }
-    for (const key of MODIFIED_DIFF_FIELD_ORDER) {
-      if (key in prev) {
-        entries.push({ key, prevValue: prev[key], currValue: nodeFields[key] });
-      }
-    }
-    if (prev.instructions) {
-      for (const [key, prevValue] of Object.entries(prev.instructions)) {
-        entries.push({ key: `instructions.${key}`, prevValue, currValue: node.instructions?.[key] });
-      }
-    }
-    return entries;
-  }
   function draftStatusBadgeHtml(node) {
     const status = node.changes?.status;
     if (!status) {
@@ -6612,168 +6381,25 @@ ${end.comment}` : end.comment;
     const title = status === "added" ? "Added" : status === "removed" ? "Removed" : "Modified";
     return ` <button type="button" class="xtform-status-badge xtform-status-badge-${status}" data-uuid="${node.uuid}" title="${title}">${letter}</button>`;
   }
-  var openFieldPopupEl = null;
-  function closeFieldPopup() {
-    if (openFieldPopupEl) {
-      openFieldPopupEl.remove();
-      openFieldPopupEl = null;
-    }
-  }
-  function positionPopupNearAnchor(popup, anchor) {
-    const offset = 4;
-    const anchorRect = anchor.getBoundingClientRect();
-    const rect = popup.getBoundingClientRect();
-    let left = anchorRect.left;
-    let top = anchorRect.bottom + offset;
-    if (left + rect.width > window.innerWidth) {
-      left = Math.max(0, window.innerWidth - rect.width - offset);
-    }
-    if (top + rect.height > window.innerHeight) {
-      top = anchorRect.top - rect.height - offset;
-    }
-    popup.style.left = `${Math.max(0, left)}px`;
-    popup.style.top = `${Math.max(0, top)}px`;
-  }
-  function metadataRowContentHtml(entry, selected) {
-    const prevClass = selected === "prev" ? "xtform-diff-selected" : "xtform-diff-struck";
-    const currClass = selected === "curr" ? "xtform-diff-selected" : "xtform-diff-struck";
-    return `
-    <div class="xtform-metadata-key">${escapeHtml(entry.key)}</div>
-    <div class="xtform-metadata-values">
-      <span class="${prevClass}">${escapeHtml(formatDiffValue(entry.prevValue, entry.key))}</span>
-      <span class="xtform-diff-arrow">\u2192</span>
-      <span class="${currClass}">${escapeHtml(formatDiffValue(entry.currValue, entry.key))}</span>
-    </div>
-  `;
-  }
-  function openMetadataPopup(node, anchor) {
-    closeFieldPopup();
-    const entries = getModifiedEntries(node);
-    if (!entries.length) {
-      return;
-    }
-    const selections = {};
-    for (const entry of entries) {
-      selections[entry.key] = "curr";
-    }
-    const popup = document.createElement("div");
-    popup.className = "xtform-metadata-popup";
-    popup.addEventListener("click", (e) => e.stopPropagation());
-    const title = node.label || (node.type === "Form" ? "Untitled Form" : node.type);
-    popup.innerHTML = `
-    <div class="xtform-metadata-header">
-      <span class="xtform-metadata-title">Changes \u2014 "${escapeHtml(title)}"</span>
-      <button type="button" class="xtform-metadata-close" title="Close">\xD7</button>
-    </div>
-    <div class="xtform-metadata-body">
-      ${entries.map(() => '<div class="xtform-metadata-row"></div>').join("")}
-    </div>
-    <div class="xtform-metadata-footer">
-      <button type="button" class="xtform-metadata-accept">Accept</button>
-      <button type="button" class="xtform-metadata-reject">Reject</button>
-    </div>
-  `;
-    const rowEls = Array.from(popup.querySelectorAll(".xtform-metadata-row"));
-    entries.forEach((entry, i) => {
-      const rowEl = rowEls[i];
-      rowEl.innerHTML = metadataRowContentHtml(entry, selections[entry.key]);
-      rowEl.addEventListener("click", () => {
-        selections[entry.key] = selections[entry.key] === "curr" ? "prev" : "curr";
-        rowEl.innerHTML = metadataRowContentHtml(entry, selections[entry.key]);
-      });
-    });
-    popup.querySelector(".xtform-metadata-close")?.addEventListener("click", () => closeFieldPopup());
-    popup.querySelector(".xtform-metadata-accept")?.addEventListener("click", () => {
-      const values = {};
-      for (const entry of entries) {
-        values[entry.key] = selections[entry.key] === "prev" ? entry.prevValue : entry.currValue;
-      }
-      sendAcceptModifiedField(node.uuid, values);
-      closeFieldPopup();
-    });
-    popup.querySelector(".xtform-metadata-reject")?.addEventListener("click", () => {
-      sendCancelModifiedField(node.uuid);
-      closeFieldPopup();
-    });
-    document.body.appendChild(popup);
-    positionPopupNearAnchor(popup, anchor);
-    openFieldPopupEl = popup;
-  }
-  function openAddedRemovedPopup(node, anchor) {
-    closeFieldPopup();
-    const status = node.changes?.status;
-    if (status !== "added" && status !== "removed") {
-      return;
-    }
-    const popup = document.createElement("div");
-    popup.className = "xtform-status-popup";
-    popup.addEventListener("click", (e) => e.stopPropagation());
-    const title = status === "added" ? "Added" : "Removed";
-    popup.innerHTML = `
-    <div class="xtform-status-popup-header">
-      <span class="xtform-status-popup-title">${escapeHtml(title)}</span>
-      <button type="button" class="xtform-status-popup-close" title="Close">\xD7</button>
-    </div>
-    <div class="xtform-status-popup-body">
-      <button type="button" class="xtform-status-popup-accept">Accept</button>
-      <button type="button" class="xtform-status-popup-reject">Reject</button>
-    </div>
-  `;
-    popup.querySelector(".xtform-status-popup-accept")?.addEventListener("click", () => {
-      sendResolveAddedRemovedItem(node.uuid, "accept");
-      closeFieldPopup();
-    });
-    popup.querySelector(".xtform-status-popup-reject")?.addEventListener("click", () => {
-      sendResolveAddedRemovedItem(node.uuid, "reject");
-      closeFieldPopup();
-    });
-    popup.querySelector(".xtform-status-popup-close")?.addEventListener("click", () => closeFieldPopup());
-    document.body.appendChild(popup);
-    positionPopupNearAnchor(popup, anchor);
-    openFieldPopupEl = popup;
-  }
-  function setupStatusBadges() {
-    document.querySelectorAll(".xtform-status-badge").forEach((badge) => {
-      badge.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const uuid = badge.getAttribute("data-uuid");
-        const node = uuid && currentDoc ? findNode(currentDoc, uuid) : null;
-        if (!node) {
-          return;
-        }
-        const status = node.changes?.status;
-        if (status === "modified") {
-          openMetadataPopup(node, badge);
-        } else if (status === "added" || status === "removed") {
-          openAddedRemovedPopup(node, badge);
-        }
-      });
-    });
+
+  // webview-src/components/registry.ts
+  var renderers = /* @__PURE__ */ new Map();
+  function registerRenderer(type, renderer) {
+    renderers.set(type, renderer);
   }
   function renderNode(node) {
-    const handlers = {
-      "TextInput": renderTextInput,
-      "TextArea": renderTextArea,
-      "IntegerInput": renderIntegerInput,
-      "DecimalInput": renderDecimalInput,
-      "Checkbox": renderCheckbox,
-      "DatePicker": renderDatePicker,
-      "TimePicker": renderTimePicker,
-      "Select": renderSelect,
-      "RadioGroup": renderRadioGroup,
-      "Section": renderSection,
-      "CollapsibleSection": renderCollapsibleSection,
-      "Tab": renderTab,
-      "FormLink": renderFormLink,
-      "Table": renderTable
-    };
-    const handler = handlers[node.type];
-    if (!handler) {
-      return renderUnknown(node);
-    }
-    return handler(node);
+    const renderer = renderers.get(node.type);
+    return renderer ? renderer(node) : renderUnknown(node);
   }
+  function renderUnknown(node) {
+    return `
+    <div class="xtform-component-unknown xtform-component" data-uuid="${node.uuid}">
+      Unknown component type: ${escapeHtml(node.type)}
+    </div>
+  `;
+  }
+
+  // webview-src/components/inputs.ts
   function renderTextInput(node) {
     return `
     <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
@@ -6918,6 +6544,8 @@ ${end.comment}` : end.comment;
     </div>
   `;
   }
+
+  // webview-src/components/containers.ts
   function renderSection(node) {
     const childrenHtml = node.items ? node.items.map((child) => renderNode(child)).join("\n") : "";
     return `
@@ -6954,6 +6582,8 @@ ${end.comment}` : end.comment;
     </div>
   `;
   }
+
+  // webview-src/components/formLink.ts
   function renderFormLink(node) {
     const displayValue = node.value ? `Form: ${escapeHtml(String(node.value))}` : "";
     return `
@@ -6970,6 +6600,8 @@ ${end.comment}` : end.comment;
     </div>
   `;
   }
+
+  // webview-src/components/table.ts
   function renderCellInput(column, row) {
     const value = row.data ? row.data[column.uuid] : void 0;
     const commonAttrs = `class="xtform-cell-input" data-row-uuid="${row.uuid}" data-col-uuid="${column.uuid}"`;
@@ -7033,12 +6665,238 @@ ${end.comment}` : end.comment;
     </div>
   `;
   }
-  function renderUnknown(node) {
+
+  // webview-src/components/index.ts
+  registerRenderer("TextInput", renderTextInput);
+  registerRenderer("TextArea", renderTextArea);
+  registerRenderer("IntegerInput", renderIntegerInput);
+  registerRenderer("DecimalInput", renderDecimalInput);
+  registerRenderer("Checkbox", renderCheckbox);
+  registerRenderer("DatePicker", renderDatePicker);
+  registerRenderer("TimePicker", renderTimePicker);
+  registerRenderer("Select", renderSelect);
+  registerRenderer("RadioGroup", renderRadioGroup);
+  registerRenderer("Section", renderSection);
+  registerRenderer("CollapsibleSection", renderCollapsibleSection);
+  registerRenderer("Tab", renderTab);
+  registerRenderer("FormLink", renderFormLink);
+  registerRenderer("Table", renderTable);
+
+  // webview-src/index.ts
+  var catalog = { categories: [], commonProperties: [], components: [] };
+  var activePaletteCategory = null;
+  var currentDoc = null;
+  var selectedUuid = null;
+  var vscode = acquireVsCodeApi();
+  var quickActions = [];
+  var openQuickMenu = null;
+  var applyAction = null;
+  var interactionFormActions = {};
+  function closeQuickMenu() {
+    if (openQuickMenu) {
+      openQuickMenu.remove();
+      openQuickMenu = null;
+    }
+  }
+  function toggleQuickMenu(anchor) {
+    if (openQuickMenu) {
+      closeQuickMenu();
+      return;
+    }
+    const menu = document.createElement("div");
+    menu.className = "xtform-quick-menu";
+    menu.innerHTML = quickActions.map(
+      (action) => `<button class="xtform-quick-menu-item" data-command="${escapeHtml(action.command)}">${escapeHtml(action.title)}</button>`
+    ).join("");
+    menu.querySelectorAll(".xtform-quick-menu-item").forEach((item) => {
+      item.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const command = item.getAttribute("data-command");
+        if (command) {
+          sendRunCommand(command);
+        }
+        closeQuickMenu();
+      });
+    });
+    anchor.appendChild(menu);
+    openQuickMenu = menu;
+  }
+  function sendRunCommand(command, args) {
+    vscode.postMessage({ type: "runCommand", command, args });
+  }
+  function sendRunInteractionAction(command) {
+    vscode.postMessage({ type: "runInteractionAction", command });
+  }
+  var MODIFIED_DIFF_FIELD_ORDER = ["label", "description", "options", "width", "align"];
+  function formatDiffValue(value, key) {
+    if (value === void 0 || value === null || value === "") {
+      return '""';
+    }
+    if (key === "options" && typeof value === "string") {
+      return parseOptions2(value).map((option) => `"${option}"`).join(", ");
+    }
+    return typeof value === "string" ? `"${value}"` : String(value);
+  }
+  function getModifiedEntries(node) {
+    const prev = node.changes?.prev;
+    if (!prev) {
+      return [];
+    }
+    const entries = [];
+    const nodeFields = node;
+    if ("value" in prev) {
+      entries.push({ key: "value", prevValue: prev.value, currValue: nodeFields.value });
+    }
+    for (const key of MODIFIED_DIFF_FIELD_ORDER) {
+      if (key in prev) {
+        entries.push({ key, prevValue: prev[key], currValue: nodeFields[key] });
+      }
+    }
+    if (prev.instructions) {
+      for (const [key, prevValue] of Object.entries(prev.instructions)) {
+        entries.push({ key: `instructions.${key}`, prevValue, currValue: node.instructions?.[key] });
+      }
+    }
+    return entries;
+  }
+  var openFieldPopupEl = null;
+  function closeFieldPopup() {
+    if (openFieldPopupEl) {
+      openFieldPopupEl.remove();
+      openFieldPopupEl = null;
+    }
+  }
+  function positionPopupNearAnchor(popup, anchor) {
+    const offset = 4;
+    const anchorRect = anchor.getBoundingClientRect();
+    const rect = popup.getBoundingClientRect();
+    let left = anchorRect.left;
+    let top = anchorRect.bottom + offset;
+    if (left + rect.width > window.innerWidth) {
+      left = Math.max(0, window.innerWidth - rect.width - offset);
+    }
+    if (top + rect.height > window.innerHeight) {
+      top = anchorRect.top - rect.height - offset;
+    }
+    popup.style.left = `${Math.max(0, left)}px`;
+    popup.style.top = `${Math.max(0, top)}px`;
+  }
+  function metadataRowContentHtml(entry, selected) {
+    const prevClass = selected === "prev" ? "xtform-diff-selected" : "xtform-diff-struck";
+    const currClass = selected === "curr" ? "xtform-diff-selected" : "xtform-diff-struck";
     return `
-    <div class="xtform-component-unknown xtform-component" data-uuid="${node.uuid}">
-      Unknown component type: ${escapeHtml(node.type)}
+    <div class="xtform-metadata-key">${escapeHtml(entry.key)}</div>
+    <div class="xtform-metadata-values">
+      <span class="${prevClass}">${escapeHtml(formatDiffValue(entry.prevValue, entry.key))}</span>
+      <span class="xtform-diff-arrow">\u2192</span>
+      <span class="${currClass}">${escapeHtml(formatDiffValue(entry.currValue, entry.key))}</span>
     </div>
   `;
+  }
+  function openMetadataPopup(node, anchor) {
+    closeFieldPopup();
+    const entries = getModifiedEntries(node);
+    if (!entries.length) {
+      return;
+    }
+    const selections = {};
+    for (const entry of entries) {
+      selections[entry.key] = "curr";
+    }
+    const popup = document.createElement("div");
+    popup.className = "xtform-metadata-popup";
+    popup.addEventListener("click", (e) => e.stopPropagation());
+    const title = node.label || (node.type === "Form" ? "Untitled Form" : node.type);
+    popup.innerHTML = `
+    <div class="xtform-metadata-header">
+      <span class="xtform-metadata-title">Changes \u2014 "${escapeHtml(title)}"</span>
+      <button type="button" class="xtform-metadata-close" title="Close">\xD7</button>
+    </div>
+    <div class="xtform-metadata-body">
+      ${entries.map(() => '<div class="xtform-metadata-row"></div>').join("")}
+    </div>
+    <div class="xtform-metadata-footer">
+      <button type="button" class="xtform-metadata-accept">Accept</button>
+      <button type="button" class="xtform-metadata-reject">Reject</button>
+    </div>
+  `;
+    const rowEls = Array.from(popup.querySelectorAll(".xtform-metadata-row"));
+    entries.forEach((entry, i) => {
+      const rowEl = rowEls[i];
+      rowEl.innerHTML = metadataRowContentHtml(entry, selections[entry.key]);
+      rowEl.addEventListener("click", () => {
+        selections[entry.key] = selections[entry.key] === "curr" ? "prev" : "curr";
+        rowEl.innerHTML = metadataRowContentHtml(entry, selections[entry.key]);
+      });
+    });
+    popup.querySelector(".xtform-metadata-close")?.addEventListener("click", () => closeFieldPopup());
+    popup.querySelector(".xtform-metadata-accept")?.addEventListener("click", () => {
+      const values = {};
+      for (const entry of entries) {
+        values[entry.key] = selections[entry.key] === "prev" ? entry.prevValue : entry.currValue;
+      }
+      sendAcceptModifiedField(node.uuid, values);
+      closeFieldPopup();
+    });
+    popup.querySelector(".xtform-metadata-reject")?.addEventListener("click", () => {
+      sendCancelModifiedField(node.uuid);
+      closeFieldPopup();
+    });
+    document.body.appendChild(popup);
+    positionPopupNearAnchor(popup, anchor);
+    openFieldPopupEl = popup;
+  }
+  function openAddedRemovedPopup(node, anchor) {
+    closeFieldPopup();
+    const status = node.changes?.status;
+    if (status !== "added" && status !== "removed") {
+      return;
+    }
+    const popup = document.createElement("div");
+    popup.className = "xtform-status-popup";
+    popup.addEventListener("click", (e) => e.stopPropagation());
+    const title = status === "added" ? "Added" : "Removed";
+    popup.innerHTML = `
+    <div class="xtform-status-popup-header">
+      <span class="xtform-status-popup-title">${escapeHtml(title)}</span>
+      <button type="button" class="xtform-status-popup-close" title="Close">\xD7</button>
+    </div>
+    <div class="xtform-status-popup-body">
+      <button type="button" class="xtform-status-popup-accept">Accept</button>
+      <button type="button" class="xtform-status-popup-reject">Reject</button>
+    </div>
+  `;
+    popup.querySelector(".xtform-status-popup-accept")?.addEventListener("click", () => {
+      sendResolveAddedRemovedItem(node.uuid, "accept");
+      closeFieldPopup();
+    });
+    popup.querySelector(".xtform-status-popup-reject")?.addEventListener("click", () => {
+      sendResolveAddedRemovedItem(node.uuid, "reject");
+      closeFieldPopup();
+    });
+    popup.querySelector(".xtform-status-popup-close")?.addEventListener("click", () => closeFieldPopup());
+    document.body.appendChild(popup);
+    positionPopupNearAnchor(popup, anchor);
+    openFieldPopupEl = popup;
+  }
+  function setupStatusBadges() {
+    document.querySelectorAll(".xtform-status-badge").forEach((badge) => {
+      badge.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const uuid = badge.getAttribute("data-uuid");
+        const node = uuid && currentDoc ? findNode(currentDoc, uuid) : null;
+        if (!node) {
+          return;
+        }
+        const status = node.changes?.status;
+        if (status === "modified") {
+          openMetadataPopup(node, badge);
+        } else if (status === "added" || status === "removed") {
+          openAddedRemovedPopup(node, badge);
+        }
+      });
+    });
   }
   function groupTabs(html) {
     return html;
@@ -7238,6 +7096,7 @@ ${end.comment}` : end.comment;
     }
     const hasPendingChanges = node.type !== "Form" && !!node.changes?.status;
     const pendingChangesTitle = hasPendingChanges ? "This component has pending changes \u2014 resolve them via its status badge first" : "";
+    const propertyFieldsHtml = getEditableProperties(catalog, node.type).map((property) => renderPropertyField(property, node)).join("");
     const html = `
     <div class="property-form">
       <div class="property-section">
@@ -7250,34 +7109,7 @@ ${end.comment}` : end.comment;
         <input type="text" class="property-input" value="${node.uuid}" readonly />
       </div>
 
-      <div class="property-section">
-        <label class="property-label">Label</label>
-        <input
-          type="text"
-          class="property-input"
-          id="prop-label"
-          value="${escapeHtml(node.label || "")}"
-        />
-      </div>
-
-      <div class="property-section">
-        <label class="property-label">Description</label>
-        <textarea
-          class="property-textarea"
-          id="prop-description"
-        >${escapeHtml(node.description || "")}</textarea>
-      </div>
-
-      ${node.type === "Select" || node.type === "RadioGroup" ? `
-      <div class="property-section">
-        <label class="property-label" for="prop-options">Options (One per Line)</label>
-        <textarea
-          class="property-textarea"
-          id="prop-options"
-          rows="5"
-        >${escapeHtml(parseOptions2(node.options).join("\n"))}</textarea>
-      </div>
-      ` : ""}
+      ${propertyFieldsHtml}
 
       ${node.type !== "Form" ? `
       <div class="property-actions">
@@ -7290,24 +7122,32 @@ ${end.comment}` : end.comment;
     propertyContent.innerHTML = html;
     setupPropertyEditorListeners(uuid);
   }
+  function renderPropertyField(property, node) {
+    const raw = node[property.key];
+    const text = typeof raw === "string" ? raw : "";
+    const id = `prop-${escapeHtml(property.key)}`;
+    const label = `<label class="property-label" for="${id}">${escapeHtml(property.label)}</label>`;
+    switch (property.editor) {
+      case "text":
+        return `<div class="property-section">${label}
+        <input type="text" class="property-input" id="${id}" value="${escapeHtml(text)}" /></div>`;
+      case "textarea":
+        return `<div class="property-section">${label}
+        <textarea class="property-textarea" id="${id}">${escapeHtml(text)}</textarea></div>`;
+      case "options":
+        return `<div class="property-section">${label}
+        <textarea class="property-textarea" id="${id}" rows="5">${escapeHtml(parseOptions2(text).join("\n"))}</textarea></div>`;
+    }
+  }
   function setupPropertyEditorListeners(uuid) {
-    const labelInput = document.getElementById("prop-label");
-    if (labelInput) {
-      labelInput.addEventListener("input", () => {
-        sendUpdateProperty(uuid, "label", labelInput.value);
-      });
-    }
-    const descInput = document.getElementById("prop-description");
-    if (descInput) {
-      descInput.addEventListener("input", () => {
-        sendUpdateProperty(uuid, "description", descInput.value);
-      });
-    }
-    const optionsInput = document.getElementById("prop-options");
-    if (optionsInput) {
-      optionsInput.addEventListener("input", () => {
-        sendUpdateProperty(uuid, "options", normalizeOptionsText(optionsInput.value));
-      });
+    const node = currentDoc ? findNode(currentDoc, uuid) : null;
+    if (node) {
+      for (const property of getEditableProperties(catalog, node.type)) {
+        const input = document.getElementById(`prop-${property.key}`);
+        input?.addEventListener("input", () => {
+          sendUpdateProperty(uuid, property.key, property.editor === "options" ? normalizeOptionsText(input.value) : input.value);
+        });
+      }
     }
     const deleteBtn = document.getElementById("btn-delete");
     if (deleteBtn) {
@@ -7324,17 +7164,36 @@ ${end.comment}` : end.comment;
       });
     }
   }
+  function renderPaletteTabs() {
+    const tabs = document.querySelector(".palette-tabs");
+    if (!tabs)
+      return;
+    const categories = catalog.categories.filter((category) => catalog.components.some((c) => c.category === category.id));
+    if (!categories.some((category) => category.id === activePaletteCategory)) {
+      activePaletteCategory = categories.length > 0 ? categories[0].id : null;
+    }
+    tabs.innerHTML = categories.map((category) => `
+    <button class="palette-tab ${category.id === activePaletteCategory ? "active" : ""}" data-category="${escapeHtml(category.id)}">${escapeHtml(category.label)}</button>
+  `).join("");
+    tabs.querySelectorAll(".palette-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        activePaletteCategory = tab.getAttribute("data-category");
+        renderPaletteTabs();
+      });
+    });
+    renderComponentPalette(activePaletteCategory);
+  }
   function renderComponentPalette(category) {
     const container = document.getElementById("palette-components");
     if (!container)
       return;
-    const components = COMPONENT_REGISTRY.filter((c) => c.category === category);
+    const components = catalog.components.filter((c) => c.category === category);
     container.innerHTML = components.map((comp) => `
     <button class="palette-component"
-            data-type="${comp.type}"
-            title="${comp.description}">
-      <span class="component-icon">${comp.icon}</span>
-      <span class="component-label">${comp.label}</span>
+            data-type="${escapeHtml(comp.type)}"
+            title="${escapeHtml(comp.description)}">
+      <span class="component-icon">${escapeHtml(comp.icon)}</span>
+      <span class="component-label">${escapeHtml(comp.label)}</span>
     </button>
   `).join("");
     container.querySelectorAll(".palette-component").forEach((btn) => {
@@ -7347,11 +7206,11 @@ ${end.comment}` : end.comment;
     });
   }
   function handleAddComponent(type) {
-    const definition = COMPONENT_REGISTRY.find((c) => c.type === type);
+    const definition = catalog.components.find((c) => c.type === type);
     if (!definition)
       return;
     const uuid = generateUuid();
-    const node = definition.createNode(uuid);
+    const node = createNodeFromDefinition(definition, uuid, generateUuid);
     let parentUuid = null;
     if (selectedUuid && currentDoc) {
       const selectedNode = findNode(currentDoc, selectedUuid);
@@ -7388,7 +7247,7 @@ ${end.comment}` : end.comment;
     return "f-" + Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
   }
   function isContainer(type) {
-    return ["Section", "CollapsibleSection", "Tab", "Form", "Table"].includes(type);
+    return type === "Form" || catalog.components.some((c) => c.type === type && c.container);
   }
   function findNode(doc, uuid) {
     if (doc.uuid === uuid) {
@@ -7536,6 +7395,10 @@ ${end.comment}` : end.comment;
           const radioValue = hasFocus && activeElement instanceof HTMLInputElement && activeElement.type === "radio" ? activeElement.value : null;
           const selectionStart = hasFocus && "selectionStart" in activeElement ? activeElement.selectionStart : null;
           const selectionEnd = hasFocus && "selectionEnd" in activeElement ? activeElement.selectionEnd : null;
+          if (message.catalog && JSON.stringify(message.catalog) !== JSON.stringify(catalog)) {
+            catalog = message.catalog;
+            renderPaletteTabs();
+          }
           quickActions = Array.isArray(message.quickActions) ? message.quickActions : [];
           applyAction = message.applyAction ?? null;
           interactionFormActions = message.interactionFormActions ?? {};
@@ -7588,17 +7451,6 @@ ${end.comment}` : end.comment;
     }
   });
   document.addEventListener("DOMContentLoaded", () => {
-    document.querySelectorAll(".palette-tab").forEach((tab) => {
-      tab.addEventListener("click", () => {
-        document.querySelectorAll(".palette-tab").forEach((t) => t.classList.remove("active"));
-        tab.classList.add("active");
-        const category = tab.getAttribute("data-category");
-        if (category) {
-          renderComponentPalette(category);
-        }
-      });
-    });
-    renderComponentPalette("inputs");
     setupPropertyEditorCollapse();
     document.addEventListener("click", () => {
       closeQuickMenu();

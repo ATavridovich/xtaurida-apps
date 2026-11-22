@@ -27,13 +27,20 @@
         ],
         "priority": "exclusive"
       }
+    ],
+    "commands": [
+      {
+        "command": "xtform.reloadComponentCatalog",
+        "title": "Reload Component Catalog",
+        "category": "XTForm"
+      }
     ]
   },
   "scripts": {
     "compile": "node esbuild.extension.mts && node esbuild.webview.mts",
     "watch": "node esbuild.extension.mts --watch",
     "pretest": "npm run compile",
-    "test": "node ./out/test/runTest.js",
+    "test": "node ./out/src/test/runTest.js",
     "vscode:prepublish": "npm run compile"
   },
   "dependencies": {
