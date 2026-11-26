@@ -32,7 +32,8 @@ export {
 	resolveSnapshot,
 	toApiDefinition,
 	listApiDefinitions,
-	getEditableProperties
+	getEditableProperties,
+	createNodeFromDefinition
 } from './definitions';
 
 // Export the registry service

@@ -9,6 +9,7 @@ import * as path from 'path';
 import {
 	CatalogSnapshot,
 	ComponentDefinition,
+	createNodeFromDefinition,
 	getEditableProperties,
 	listApiDefinitions,
 	mergeCategories,
@@ -256,6 +257,38 @@ suite('Component Catalog', () => {
 			assert.deepStrictEqual(
 				[getEditableProperties(snapshot, 'Select').map(p => p.key), getEditableProperties(snapshot, 'Form').map(p => p.key)],
 				[['label', 'options'], ['label']]
+			);
+		});
+	});
+
+	suite('createNodeFromDefinition', () => {
+		let counter = 0;
+		const nextUuid = () => `child-${++counter}`;
+
+		test('builds a node from defaults', () => {
+			assert.deepStrictEqual(
+				createNodeFromDefinition(select, 'n-1', nextUuid, '2026-01-01'),
+				{ type: 'Select', uuid: 'n-1', label: 'New Select', options: 'A\nB\n', value: 'A' }
+			);
+		});
+
+		test('resolves $today and assigns uuids to child nodes without copying the defaults', () => {
+			counter = 0;
+			const table: ComponentDefinition = {
+				...section,
+				type: 'Table',
+				defaults: { label: 'T', value: '$today', items: [{ type: 'TextInput', label: 'Column 1', items: [{ type: 'TextInput' }] }], data: [] }
+			};
+			const node = createNodeFromDefinition(table, 't-1', nextUuid, '2026-01-01');
+			assert.deepStrictEqual(
+				{ node, defaultsUntouched: (table.defaults.items as object[])[0] },
+				{
+					node: {
+						type: 'Table', uuid: 't-1', label: 'T', value: '2026-01-01', data: [],
+						items: [{ type: 'TextInput', label: 'Column 1', uuid: 'child-1', items: [{ type: 'TextInput', uuid: 'child-2' }] }]
+					},
+					defaultsUntouched: { type: 'TextInput', label: 'Column 1', items: [{ type: 'TextInput' }] }
+				}
 			);
 		});
 	});

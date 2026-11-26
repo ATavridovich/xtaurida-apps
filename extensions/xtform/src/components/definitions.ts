@@ -31,7 +31,11 @@ export interface ComponentCategory {
 	label: string;
 }
 
-/** A node template used when a component is added to a form. */
+/**
+ * A node template used when a component is added to a form. String values
+ * equal to `$today` are replaced with the current date (`YYYY-MM-DD`), and
+ * child nodes in `items` receive generated uuids.
+ */
 export type NodeTemplate = Record<string, unknown>;
 
 /** Group of a component in the AI catalog (`@group:scalar` and so on). */
@@ -409,4 +413,49 @@ export function listApiDefinitions(snapshot: CatalogSnapshot): ApiComponentDefin
 export function getEditableProperties(snapshot: CatalogSnapshot, type: string): ComponentPropertyDefinition[] {
 	const component = snapshot.components.find(candidate => candidate.type === type);
 	return [...snapshot.commonProperties, ...(component?.properties ?? [])];
+}
+
+function instantiate(value: unknown, today: string, generateUuid: () => string): unknown {
+	if (value === '$today') {
+		return today;
+	}
+	if (Array.isArray(value)) {
+		return value.map(entry => instantiate(entry, today, generateUuid));
+	}
+	if (isRecord(value)) {
+		const result: Record<string, unknown> = {};
+		for (const [key, entry] of Object.entries(value)) {
+			result[key] = instantiate(entry, today, generateUuid);
+		}
+		return result;
+	}
+	return value;
+}
+
+function assignChildUuids(items: unknown, generateUuid: () => string): void {
+	if (!Array.isArray(items)) {
+		return;
+	}
+	for (const item of items) {
+		if (isRecord(item)) {
+			item.uuid = typeof item.uuid === 'string' ? item.uuid : generateUuid();
+			assignChildUuids(item.items, generateUuid);
+		}
+	}
+}
+
+/**
+ * Creates the node for a newly added component from its catalog defaults.
+ * `today` and `generateUuid` are injectable so the result is deterministic
+ * in tests.
+ */
+export function createNodeFromDefinition(
+	component: ComponentDefinition,
+	uuid: string,
+	generateUuid: () => string,
+	today: string = new Date().toISOString().split('T')[0]
+): Record<string, unknown> {
+	const defaults = instantiate(component.defaults, today, generateUuid) as Record<string, unknown>;
+	assignChildUuids(defaults.items, generateUuid);
+	return { type: component.type, uuid, ...defaults };
 }
