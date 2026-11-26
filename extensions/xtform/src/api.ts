@@ -4,48 +4,34 @@
  *--------------------------------------------------------------------------------------------*/
 
 import type * as vscode from 'vscode';
-import type { ComponentCategory, ComponentInfo, ComponentOverride, ComponentQuery } from './components';
+import type { ApiComponentDefinition, ComponentCategory } from './components';
 
 export type {
+	ApiComponentDefinition,
+	ApiValueType,
+	ComponentAgentInfo,
 	ComponentCategory,
-	ComponentDetail,
-	ComponentInfo,
-	ComponentOverride,
-	ComponentPropertyDefinition,
-	ComponentQuery
+	ComponentGroup
 } from './components';
 
 /**
- * Read access to the component registry, plus a way to contribute components.
- * Returned values are copies: mutating them does not affect the registry.
+ * Read-only access to the component catalog. The xtform app is the source of
+ * truth: every component and category is returned, nothing is filtered.
+ * Returned values are copies: mutating them does not affect the catalog.
  */
 export interface ComponentApi {
-	/** Fires after the catalog changed (a catalog file was edited, or components were registered). */
+	/** Fires after the catalog was reloaded. */
 	readonly onDidChange: vscode.Event<void>;
 
 	/**
-	 * Lists components. `detail` selects how much is returned per component:
-	 * `summary` (type, category, label, description), `standard` (default;
-	 * adds container, valueType and editable properties) or `full` (adds icon
-	 * and the defaults of a new node).
+	 * Lists every component (name, category, group, value type, guidance
+	 * lines). Synchronous so that it can be called during extension
+	 * activation; filtering is up to the caller.
 	 */
-	getComponents(query?: ComponentQuery): ComponentInfo[];
+	getComponents(): ApiComponentDefinition[];
 
-	/** Returns one component (`full` detail unless stated), or `undefined` for an unknown type. */
-	getComponent(type: string, detail?: ComponentQuery['detail']): ComponentInfo | undefined;
-
-	/** Lists the palette categories. */
+	/** Lists the palette categories that components refer to by `category`. */
 	getCategories(): ComponentCategory[];
-
-	/** Builds a node for `type` from its catalog defaults, or `undefined` for an unknown type. */
-	createNode(type: string, uuid: string): Record<string, unknown> | undefined;
-
-	/**
-	 * Adds or overrides components until the returned disposable is disposed.
-	 * Entries for an existing `type` override only the fields they name; new
-	 * types need at least `category` and `label`. `disabled: true` hides a type.
-	 */
-	registerComponents(components: ComponentOverride[]): vscode.Disposable;
 }
 
 /** The API object returned by the xtform extension's `activate`. */

@@ -1,13 +1,32 @@
 {
 	"version": 1,
 	"categories": [
-		{ "id": "inputs", "label": "Inputs" },
-		{ "id": "layout", "label": "Layout" },
-		{ "id": "advanced", "label": "Advanced" }
+		{
+			"id": "inputs",
+			"label": "Inputs"
+		},
+		{
+			"id": "layout",
+			"label": "Layout"
+		},
+		{
+			"id": "advanced",
+			"label": "Advanced"
+		}
 	],
 	"commonProperties": [
-		{ "key": "label", "label": "Label", "editor": "text", "description": "Field name shown to the user." },
-		{ "key": "description", "label": "Description", "editor": "textarea", "description": "Description for the AI model." }
+		{
+			"key": "label",
+			"label": "Label",
+			"editor": "text",
+			"description": "Field name shown to the user."
+		},
+		{
+			"key": "description",
+			"label": "Description",
+			"editor": "textarea",
+			"description": "Description for the AI model."
+		}
 	],
 	"components": [
 		{
@@ -18,8 +37,19 @@
 			"description": "Single-line text field",
 			"container": false,
 			"valueType": "string",
-			"defaults": { "label": "New Text Input", "value": "" },
-			"properties": []
+			"defaults": {
+				"label": "New Text Input",
+				"value": ""
+			},
+			"properties": [],
+			"agent": {
+				"group": "scalar",
+				"base": "string",
+				"value": "string",
+				"description": [
+					"Single line text. Use for: names, titles, identifiers, short values."
+				]
+			}
 		},
 		{
 			"type": "TextArea",
@@ -29,8 +59,19 @@
 			"description": "Multi-line text input",
 			"container": false,
 			"valueType": "string",
-			"defaults": { "label": "New Text Area", "value": "" },
-			"properties": []
+			"defaults": {
+				"label": "New Text Area",
+				"value": ""
+			},
+			"properties": [],
+			"agent": {
+				"group": "scalar",
+				"base": "string",
+				"value": "string",
+				"description": [
+					"Multi-line text. Use for: descriptions, notes, requirements, long text."
+				]
+			}
 		},
 		{
 			"type": "IntegerInput",
@@ -40,8 +81,19 @@
 			"description": "Whole number input",
 			"container": false,
 			"valueType": "number",
-			"defaults": { "label": "New Integer", "value": 0 },
-			"properties": []
+			"defaults": {
+				"label": "New Integer",
+				"value": 0
+			},
+			"properties": [],
+			"agent": {
+				"group": "scalar",
+				"base": "integer",
+				"value": "integer",
+				"description": [
+					"Whole number. Use for: counts, quantities, years, priorities."
+				]
+			}
 		},
 		{
 			"type": "DecimalInput",
@@ -51,8 +103,19 @@
 			"description": "Decimal number input",
 			"container": false,
 			"valueType": "number",
-			"defaults": { "label": "New Decimal", "value": 0 },
-			"properties": []
+			"defaults": {
+				"label": "New Decimal",
+				"value": 0
+			},
+			"properties": [],
+			"agent": {
+				"group": "scalar",
+				"base": "float",
+				"value": "number",
+				"description": [
+					"Decimal number. Use for: prices, percentages, measurements, scores."
+				]
+			}
 		},
 		{
 			"type": "Checkbox",
@@ -62,8 +125,19 @@
 			"description": "Boolean yes/no field",
 			"container": false,
 			"valueType": "boolean",
-			"defaults": { "label": "New Checkbox", "value": false },
-			"properties": []
+			"defaults": {
+				"label": "New Checkbox",
+				"value": false
+			},
+			"properties": [],
+			"agent": {
+				"group": "scalar",
+				"base": "boolean",
+				"value": "boolean",
+				"description": [
+					"True/false. Use for: flags, confirmations, feature toggles, yes/no questions."
+				]
+			}
 		},
 		{
 			"type": "DatePicker",
@@ -73,8 +147,19 @@
 			"description": "Date selection",
 			"container": false,
 			"valueType": "string",
-			"defaults": { "label": "Select Date", "value": "$today" },
-			"properties": []
+			"defaults": {
+				"label": "Select Date",
+				"value": "$today"
+			},
+			"properties": [],
+			"agent": {
+				"group": "scalar",
+				"base": "date",
+				"value": "date",
+				"description": [
+					"Calendar date. Use for: deadlines, birth dates, start/end dates."
+				]
+			}
 		},
 		{
 			"type": "TimePicker",
@@ -84,8 +169,19 @@
 			"description": "Time selection",
 			"container": false,
 			"valueType": "string",
-			"defaults": { "label": "Select Time", "value": "12:00" },
-			"properties": []
+			"defaults": {
+				"label": "Select Time",
+				"value": "12:00"
+			},
+			"properties": [],
+			"agent": {
+				"group": "scalar",
+				"base": "time",
+				"value": "time",
+				"description": [
+					"Time value. Use for: opening hours, event times, durations."
+				]
+			}
 		},
 		{
 			"type": "Select",
@@ -95,10 +191,29 @@
 			"description": "Dropdown selection",
 			"container": false,
 			"valueType": "string",
-			"defaults": { "label": "New Select", "options": "Option 1\nOption 2\nOption 3\n", "value": "Option 1" },
+			"defaults": {
+				"label": "New Select",
+				"options": "Option 1\nOption 2\nOption 3\n",
+				"value": "Option 1"
+			},
 			"properties": [
-				{ "key": "options", "label": "Options (One per Line)", "editor": "options", "description": "Choices offered by the dropdown, one per line." }
-			]
+				{
+					"key": "options",
+					"label": "Options (One per Line)",
+					"editor": "options",
+					"description": "Choices offered by the dropdown, one per line."
+				}
+			],
+			"agent": {
+				"group": "scalar",
+				"base": "enum",
+				"value": "string",
+				"needsOptions": true,
+				"description": [
+					"Dropdown selection. Use when options > 4 or space is limited.",
+					"Requires: options — comma-separated e.g. \"Draft,Published,Archived\""
+				]
+			}
 		},
 		{
 			"type": "RadioGroup",
@@ -108,10 +223,29 @@
 			"description": "Single choice from options",
 			"container": false,
 			"valueType": "string",
-			"defaults": { "label": "Choose One", "options": "Option 1\nOption 2\nOption 3\n", "value": "Option 1" },
+			"defaults": {
+				"label": "Choose One",
+				"options": "Option 1\nOption 2\nOption 3\n",
+				"value": "Option 1"
+			},
 			"properties": [
-				{ "key": "options", "label": "Options (One per Line)", "editor": "options", "description": "Choices offered by the radio group, one per line." }
-			]
+				{
+					"key": "options",
+					"label": "Options (One per Line)",
+					"editor": "options",
+					"description": "Choices offered by the radio group, one per line."
+				}
+			],
+			"agent": {
+				"group": "scalar",
+				"base": "enum",
+				"value": "string",
+				"needsOptions": true,
+				"description": [
+					"Visible radio buttons. Use when options ≤ 4 and all should be visible.",
+					"Requires: options — comma-separated e.g. \"Low,Medium,High\""
+				]
+			}
 		},
 		{
 			"type": "Section",
@@ -121,8 +255,20 @@
 			"description": "Visual grouping container",
 			"container": true,
 			"valueType": "none",
-			"defaults": { "label": "New Section", "items": [] },
-			"properties": []
+			"defaults": {
+				"label": "New Section",
+				"items": []
+			},
+			"properties": [],
+			"agent": {
+				"group": "layout",
+				"value": null,
+				"container": true,
+				"description": [
+					"Base container. Groups related fields under a label.",
+					"Always visible. Use for primary grouping."
+				]
+			}
 		},
 		{
 			"type": "CollapsibleSection",
@@ -132,8 +278,19 @@
 			"description": "Expandable/collapsible section",
 			"container": true,
 			"valueType": "none",
-			"defaults": { "label": "New Collapsible Section", "items": [] },
-			"properties": []
+			"defaults": {
+				"label": "New Collapsible Section",
+				"items": []
+			},
+			"properties": [],
+			"agent": {
+				"group": "layout",
+				"value": null,
+				"container": true,
+				"description": [
+					"Collapsible container. Use for optional, advanced, or secondary content."
+				]
+			}
 		},
 		{
 			"type": "Tab",
@@ -143,8 +300,21 @@
 			"description": "Tab panel (auto-groups)",
 			"container": true,
 			"valueType": "none",
-			"defaults": { "label": "New Tab", "items": [] },
-			"properties": []
+			"defaults": {
+				"label": "New Tab",
+				"items": []
+			},
+			"properties": [],
+			"agent": {
+				"group": "layout",
+				"value": null,
+				"container": true,
+				"description": [
+					"Tab section. Consecutive Tab elements are automatically grouped",
+					"into a tabbed interface by the renderer.",
+					"Use when form has 3+ major sections that benefit from tab navigation."
+				]
+			}
 		},
 		{
 			"type": "FormLink",
@@ -154,8 +324,19 @@
 			"description": "Link to another form by UUID",
 			"container": false,
 			"valueType": "string",
-			"defaults": { "label": "Related Form", "value": "" },
-			"properties": []
+			"defaults": {
+				"label": "Related Form",
+				"value": ""
+			},
+			"properties": [],
+			"agent": {
+				"group": "scalar",
+				"base": "string",
+				"value": "string",
+				"description": [
+					"Link to another form by UUID."
+				]
+			}
 		},
 		{
 			"type": "Table",
@@ -165,8 +346,30 @@
 			"description": "Flat list of records — select the table, then click any Input to add it as a column",
 			"container": true,
 			"valueType": "array",
-			"defaults": { "label": "New Table", "items": [{ "type": "TextInput", "label": "Column 1" }], "data": [] },
-			"properties": []
+			"defaults": {
+				"label": "New Table",
+				"items": [
+					{
+						"type": "TextInput",
+						"label": "Column 1"
+					}
+				],
+				"data": []
+			},
+			"properties": [],
+			"agent": {
+				"group": "structured",
+				"value": null,
+				"container": false,
+				"columns": true,
+				"description": [
+					"Flat list of uniform records.",
+					"Use for: lists of items, repeating structures, data grids.",
+					"Contains: column definitions using scalar components only.",
+					"Table items define columns — same components as scalar above.",
+					"Table does not have a value — data is defined by columns."
+				]
+			}
 		}
 	]
 }

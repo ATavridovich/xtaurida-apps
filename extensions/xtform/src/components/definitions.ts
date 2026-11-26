@@ -10,9 +10,6 @@
  * extension host, the webview and the unit tests.
  */
 
-/** How much of a component definition an API call returns. */
-export type ComponentDetail = 'summary' | 'standard' | 'full';
-
 /** How a property is edited in the Property Editor. */
 export type PropertyEditorKind = 'text' | 'textarea' | 'options';
 
@@ -34,12 +31,51 @@ export interface ComponentCategory {
 	label: string;
 }
 
-/**
- * A node template used when a component is added to a form. String values
- * equal to `$today` are replaced with the current date (`YYYY-MM-DD`), and
- * child nodes in `items` receive generated uuids.
- */
+/** A node template used when a component is added to a form. */
 export type NodeTemplate = Record<string, unknown>;
+
+/** Group of a component in the AI catalog (`@group:scalar` and so on). */
+export type ComponentGroup = 'scalar' | 'structured' | 'layout';
+
+/** Kind of value a component stores, as reported to AI agents. */
+export type ApiValueType = 'string' | 'integer' | 'number' | 'boolean' | 'date' | 'time';
+
+/**
+ * Metadata that describes a component to AI agents. Every field is optional:
+ * what is missing is derived from the rest of the definition (see
+ * `toApiDefinition`).
+ */
+export interface ComponentAgentInfo {
+	/** Group used for `@group:` filtering. */
+	group?: ComponentGroup;
+	/** Base type shown next to the name, e.g. `string` in `TextInput (string)`. */
+	base?: string;
+	/** Type of the stored value; `null` when the component has no value. */
+	value?: ApiValueType | null;
+	/** Whether `items` holds child components. */
+	container?: boolean;
+	/** Whether `items` are columns (Table). */
+	columns?: boolean;
+	/** Whether the component requires the `options` field. */
+	needsOptions?: boolean;
+	/** Usage guidance for the model, one entry per line. */
+	description?: string[];
+}
+
+/** What `ComponentApi.getComponents` returns for every component. */
+export interface ApiComponentDefinition {
+	/** Component type as written in `.xtform` files. */
+	name: string;
+	/** Palette category id (see `ComponentApi.getCategories`). */
+	category: string;
+	group: ComponentGroup;
+	base?: string;
+	value: ApiValueType | null;
+	container: boolean;
+	columns: boolean;
+	needsOptions: boolean;
+	description: string[];
+}
 
 /** A full component definition. */
 export interface ComponentDefinition {
@@ -61,6 +97,8 @@ export interface ComponentDefinition {
 	defaults: NodeTemplate;
 	/** Type-specific editable properties. */
 	properties: ComponentPropertyDefinition[];
+	/** How the component is described to AI agents; derived when absent. */
+	agent?: ComponentAgentInfo;
 }
 
 /**
@@ -96,21 +134,10 @@ export interface ParsedCatalogFile {
 	errors: string[];
 }
 
-/** What the API returns for a component, depending on the detail level. */
-export interface ComponentInfo {
-	type: string;
-	category: string;
-	label: string;
-	description: string;
-	icon?: string;
-	container?: boolean;
-	valueType?: ComponentDefinition['valueType'];
-	properties?: ComponentPropertyDefinition[];
-	defaults?: NodeTemplate;
-}
-
 const EDITOR_KINDS: readonly PropertyEditorKind[] = ['text', 'textarea', 'options'];
 const VALUE_TYPES: readonly ComponentDefinition['valueType'][] = ['string', 'number', 'boolean', 'array', 'none'];
+const AGENT_GROUPS: readonly ComponentGroup[] = ['scalar', 'structured', 'layout'];
+const API_VALUE_TYPES: readonly ApiValueType[] = ['string', 'integer', 'number', 'boolean', 'date', 'time'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -140,6 +167,52 @@ function parsePropertyList(value: unknown, context: string, errors: string[]): C
 			result.push(property);
 		} else {
 			errors.push(`${context}: invalid property ${JSON.stringify(entry)}`);
+		}
+	}
+	return result;
+}
+
+function parseAgentInfo(value: unknown, context: string, errors: string[]): ComponentAgentInfo | undefined {
+	if (!isRecord(value)) {
+		errors.push(`${context}: "agent" must be an object`);
+		return undefined;
+	}
+	const result: ComponentAgentInfo = {};
+	if (value.group !== undefined) {
+		if (AGENT_GROUPS.includes(value.group as ComponentGroup)) {
+			result.group = value.group as ComponentGroup;
+		} else {
+			errors.push(`${context}: "agent.group" must be one of ${AGENT_GROUPS.join(', ')}`);
+		}
+	}
+	if (value.value !== undefined) {
+		if (value.value === null || API_VALUE_TYPES.includes(value.value as ApiValueType)) {
+			result.value = value.value as ApiValueType | null;
+		} else {
+			errors.push(`${context}: "agent.value" must be null or one of ${API_VALUE_TYPES.join(', ')}`);
+		}
+	}
+	if (value.base !== undefined) {
+		if (typeof value.base === 'string') {
+			result.base = value.base;
+		} else {
+			errors.push(`${context}: "agent.base" must be a string`);
+		}
+	}
+	for (const key of ['container', 'columns', 'needsOptions'] as const) {
+		if (value[key] !== undefined) {
+			if (typeof value[key] === 'boolean') {
+				result[key] = value[key] as boolean;
+			} else {
+				errors.push(`${context}: "agent.${key}" must be a boolean`);
+			}
+		}
+	}
+	if (value.description !== undefined) {
+		if (Array.isArray(value.description) && value.description.every(line => typeof line === 'string')) {
+			result.description = [...value.description as string[]];
+		} else {
+			errors.push(`${context}: "agent.description" must be an array of strings`);
 		}
 	}
 	return result;
@@ -186,6 +259,12 @@ function parseOverride(value: unknown, index: number, errors: string[]): Compone
 	}
 	if (value.properties !== undefined) {
 		result.properties = parsePropertyList(value.properties, context, errors);
+	}
+	if (value.agent !== undefined) {
+		const agent = parseAgentInfo(value.agent, context, errors);
+		if (agent) {
+			result.agent = agent;
+		}
 	}
 	return result;
 }
@@ -258,7 +337,8 @@ export function mergeComponents(base: readonly ComponentDefinition[], overrides:
 				container: fields.container ?? false,
 				valueType: fields.valueType ?? 'string',
 				defaults: { label: fields.label, ...fields.defaults },
-				properties: fields.properties ?? []
+				properties: fields.properties ?? [],
+				...(fields.agent ? { agent: fields.agent } : {})
 			});
 		}
 	}
@@ -294,91 +374,39 @@ export function resolveSnapshot(
 	return { categories, commonProperties, components };
 }
 
-/** Returns a component description at the requested level of detail. */
-export function describeComponent(component: ComponentDefinition, detail: ComponentDetail): ComponentInfo {
-	const summary: ComponentInfo = {
-		type: component.type,
+/**
+ * Describes a component the way AI agents consume it. Missing `agent` fields
+ * are derived: tables are `structured`, other containers `layout`, the rest
+ * `scalar`; `value` follows `valueType` (arrays and layouts have none); the
+ * palette description becomes the single description line.
+ */
+export function toApiDefinition(component: ComponentDefinition): ApiComponentDefinition {
+	const agent = component.agent ?? {};
+	const group: ComponentGroup = agent.group ?? (component.valueType === 'array' ? 'structured' : component.container ? 'layout' : 'scalar');
+	const derivedValue = component.valueType === 'array' || component.valueType === 'none' ? null : component.valueType;
+	const result: ApiComponentDefinition = {
+		name: component.type,
 		category: component.category,
-		label: component.label,
-		description: component.description
+		group,
+		value: agent.value !== undefined ? agent.value : derivedValue,
+		container: agent.container ?? (component.container && group !== 'structured'),
+		columns: agent.columns ?? false,
+		needsOptions: agent.needsOptions ?? component.properties.some(property => property.key === 'options'),
+		description: agent.description ? [...agent.description] : [component.description]
 	};
-	if (detail === 'summary') {
-		return summary;
+	if (agent.base !== undefined) {
+		result.base = agent.base;
 	}
-	const standard: ComponentInfo = {
-		...summary,
-		container: component.container,
-		valueType: component.valueType,
-		properties: component.properties.map(property => ({ ...property }))
-	};
-	if (detail === 'standard') {
-		return standard;
-	}
-	return { ...standard, icon: component.icon, defaults: JSON.parse(JSON.stringify(component.defaults)) };
+	return result;
 }
 
-/** Selection criteria for `queryComponents`. */
-export interface ComponentQuery {
-	detail?: ComponentDetail;
-	category?: string;
-	types?: readonly string[];
-}
-
-/** Lists catalog components matching the query, in catalog order. */
-export function queryComponents(snapshot: CatalogSnapshot, query: ComponentQuery = {}): ComponentInfo[] {
-	return snapshot.components
-		.filter(component => (query.category === undefined || component.category === query.category)
-			&& (query.types === undefined || query.types.includes(component.type)))
-		.map(component => describeComponent(component, query.detail ?? 'standard'));
+/** Lists the catalog for AI agents, in catalog order. */
+export function listApiDefinitions(snapshot: CatalogSnapshot): ApiComponentDefinition[] {
+	return snapshot.components.map(toApiDefinition);
 }
 
 /** Returns the properties editable in the Property Editor: common first. */
 export function getEditableProperties(snapshot: CatalogSnapshot, type: string): ComponentPropertyDefinition[] {
 	const component = snapshot.components.find(candidate => candidate.type === type);
 	return [...snapshot.commonProperties, ...(component?.properties ?? [])];
-}
-
-function instantiate(value: unknown, today: string, generateUuid: () => string): unknown {
-	if (value === '$today') {
-		return today;
-	}
-	if (Array.isArray(value)) {
-		return value.map(entry => instantiate(entry, today, generateUuid));
-	}
-	if (isRecord(value)) {
-		const result: Record<string, unknown> = {};
-		for (const [key, entry] of Object.entries(value)) {
-			result[key] = instantiate(entry, today, generateUuid);
-		}
-		return result;
-	}
-	return value;
-}
-
-function assignChildUuids(items: unknown, generateUuid: () => string): void {
-	if (!Array.isArray(items)) {
-		return;
-	}
-	for (const item of items) {
-		if (isRecord(item)) {
-			item.uuid = typeof item.uuid === 'string' ? item.uuid : generateUuid();
-			assignChildUuids(item.items, generateUuid);
-		}
-	}
-}
-
-/**
- * Creates the node for a newly added component from its catalog defaults.
- * `today` and `generateUuid` are injectable so the result is deterministic
- * in tests.
- */
-export function createNodeFromDefinition(
-	component: ComponentDefinition,
-	uuid: string,
-	generateUuid: () => string,
-	today: string = new Date().toISOString().split('T')[0]
-): Record<string, unknown> {
-	const defaults = instantiate(component.defaults, today, generateUuid) as Record<string, unknown>;
-	assignChildUuids(defaults.items, generateUuid);
-	return { type: component.type, uuid, ...defaults };
 }

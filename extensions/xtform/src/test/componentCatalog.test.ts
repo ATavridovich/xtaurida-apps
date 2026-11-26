@@ -9,14 +9,13 @@ import * as path from 'path';
 import {
 	CatalogSnapshot,
 	ComponentDefinition,
-	createNodeFromDefinition,
-	describeComponent,
 	getEditableProperties,
+	listApiDefinitions,
 	mergeCategories,
 	mergeComponents,
 	parseCatalogFile,
-	queryComponents,
-	resolveSnapshot
+	resolveSnapshot,
+	toApiDefinition
 } from '../components';
 
 const select: ComponentDefinition = {
@@ -49,7 +48,7 @@ const snapshot: CatalogSnapshot = {
 
 suite('Component Catalog', () => {
 	suite('bundled catalog', () => {
-		const bundled = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../resources/components.json'), 'utf8'));
+		const bundled = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../src/components/components.json'), 'utf8'));
 
 		test('is valid and every component uses a declared category', () => {
 			const parsed = parseCatalogFile(bundled);
@@ -177,41 +176,78 @@ suite('Component Catalog', () => {
 		});
 	});
 
-	suite('describeComponent / queryComponents', () => {
-		test('returns growing detail levels', () => {
+	suite('toApiDefinition / listApiDefinitions', () => {
+		const bundled = parseCatalogFile(JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../src/components/components.json'), 'utf8')));
+		const bundledApi = listApiDefinitions(resolveSnapshot(bundled, []));
+		const byName = (name: string) => bundledApi.find(component => component.name === name);
+
+		test('derives agent fields from a definition without agent metadata', () => {
 			assert.deepStrictEqual(
-				[describeComponent(select, 'summary'), describeComponent(select, 'standard'), describeComponent(select, 'full')],
+				[toApiDefinition(select), toApiDefinition(section)],
 				[
-					{ type: 'Select', category: 'inputs', label: 'Select', description: 'Dropdown selection' },
-					{
-						type: 'Select', category: 'inputs', label: 'Select', description: 'Dropdown selection',
-						container: false, valueType: 'string', properties: select.properties
-					},
-					{
-						type: 'Select', category: 'inputs', label: 'Select', description: 'Dropdown selection',
-						container: false, valueType: 'string', properties: select.properties,
-						icon: '▼', defaults: select.defaults
-					}
+					{ name: 'Select', category: 'inputs', group: 'scalar', value: 'string', container: false, columns: false, needsOptions: true, description: ['Dropdown selection'] },
+					{ name: 'Section', category: 'layout', group: 'layout', value: null, container: true, columns: false, needsOptions: false, description: ['Grouping'] }
 				]
 			);
 		});
 
-		test('returns copies that do not alias the catalog', () => {
-			const info = describeComponent(select, 'full');
-			info.defaults!.label = 'Changed';
-			info.properties![0].label = 'Changed';
-			assert.deepStrictEqual([select.defaults.label, select.properties[0].label], ['New Select', 'Options']);
+		test('prefers explicit agent metadata and returns copies', () => {
+			const withAgent: ComponentDefinition = { ...select, agent: { group: 'scalar', base: 'enum', description: ['A', 'B'] } };
+			const api = toApiDefinition(withAgent);
+			api.description.push('changed');
+			assert.deepStrictEqual(
+				{ api, source: withAgent.agent!.description },
+				{
+					api: { name: 'Select', category: 'inputs', group: 'scalar', base: 'enum', value: 'string', container: false, columns: false, needsOptions: true, description: ['A', 'B', 'changed'] },
+					source: ['A', 'B']
+				}
+			);
 		});
 
-		test('filters by category and types, defaulting to standard detail', () => {
+		test('bundled catalog matches the agent contract', () => {
 			assert.deepStrictEqual(
-				[
-					queryComponents(snapshot, { category: 'layout', detail: 'summary' }).map(c => c.type),
-					queryComponents(snapshot, { types: ['Select', 'Nope'] }).map(c => c.type),
-					Object.keys(queryComponents(snapshot)[0])
-				],
-				[['Section'], ['Select'], ['type', 'category', 'label', 'description', 'container', 'valueType', 'properties']]
+				{
+					errors: bundled.errors,
+					containers: bundledApi.filter(c => c.container).map(c => c.name),
+					columns: bundledApi.filter(c => c.columns).map(c => c.name),
+					needsOptions: bundledApi.filter(c => c.needsOptions).map(c => c.name),
+					groups: bundledApi.map(c => `${c.name}:${c.category}:${c.group}`),
+					values: ['IntegerInput', 'DecimalInput', 'DatePicker', 'TimePicker', 'Table'].map(name => byName(name)?.value)
+				},
+				{
+					errors: [],
+					containers: ['Section', 'CollapsibleSection', 'Tab'],
+					columns: ['Table'],
+					needsOptions: ['Select', 'RadioGroup'],
+					groups: [
+						'TextInput:inputs:scalar', 'TextArea:inputs:scalar', 'IntegerInput:inputs:scalar', 'DecimalInput:inputs:scalar',
+						'Checkbox:inputs:scalar', 'DatePicker:inputs:scalar', 'TimePicker:inputs:scalar', 'Select:inputs:scalar',
+						'RadioGroup:inputs:scalar', 'Section:layout:layout', 'CollapsibleSection:layout:layout', 'Tab:layout:layout',
+						'FormLink:advanced:scalar', 'Table:advanced:structured'
+					],
+					values: ['integer', 'number', 'date', 'time', null]
+				}
 			);
+		});
+
+		test('rejects malformed agent metadata and keeps the rest', () => {
+			const parsed = parseCatalogFile({
+				version: 1,
+				components: [{ type: 'A', agent: { group: 'bogus', value: 'float', base: 1, columns: 'no', description: 'x' } }, { type: 'B', agent: [] }]
+			});
+			assert.deepStrictEqual(parsed, {
+				categories: [],
+				commonProperties: [],
+				components: [{ type: 'A', agent: {} }, { type: 'B' }],
+				errors: [
+					'components[0] (A): "agent.group" must be one of scalar, structured, layout',
+					'components[0] (A): "agent.value" must be null or one of string, integer, number, boolean, date, time',
+					'components[0] (A): "agent.base" must be a string',
+					'components[0] (A): "agent.columns" must be a boolean',
+					'components[0] (A): "agent.description" must be an array of strings',
+					'components[1] (B): "agent" must be an object'
+				]
+			});
 		});
 	});
 
@@ -220,38 +256,6 @@ suite('Component Catalog', () => {
 			assert.deepStrictEqual(
 				[getEditableProperties(snapshot, 'Select').map(p => p.key), getEditableProperties(snapshot, 'Form').map(p => p.key)],
 				[['label', 'options'], ['label']]
-			);
-		});
-	});
-
-	suite('createNodeFromDefinition', () => {
-		let counter = 0;
-		const nextUuid = () => `child-${++counter}`;
-
-		test('builds a node from defaults', () => {
-			assert.deepStrictEqual(
-				createNodeFromDefinition(select, 'n-1', nextUuid, '2026-01-01'),
-				{ type: 'Select', uuid: 'n-1', label: 'New Select', options: 'A\nB\n', value: 'A' }
-			);
-		});
-
-		test('resolves $today and assigns uuids to child nodes without copying the defaults', () => {
-			counter = 0;
-			const table: ComponentDefinition = {
-				...section,
-				type: 'Table',
-				defaults: { label: 'T', value: '$today', items: [{ type: 'TextInput', label: 'Column 1', items: [{ type: 'TextInput' }] }], data: [] }
-			};
-			const node = createNodeFromDefinition(table, 't-1', nextUuid, '2026-01-01');
-			assert.deepStrictEqual(
-				{ node, defaultsUntouched: (table.defaults.items as object[])[0] },
-				{
-					node: {
-						type: 'Table', uuid: 't-1', label: 'T', value: '2026-01-01', data: [],
-						items: [{ type: 'TextInput', label: 'Column 1', uuid: 'child-1', items: [{ type: 'TextInput', uuid: 'child-2' }] }]
-					},
-					defaultsUntouched: { type: 'TextInput', label: 'Column 1', items: [{ type: 'TextInput' }] }
-				}
 			);
 		});
 	});

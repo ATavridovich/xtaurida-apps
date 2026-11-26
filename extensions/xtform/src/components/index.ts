@@ -10,7 +10,6 @@
 
 // Export all types and utilities from definitions
 export type {
-	ComponentDetail,
 	PropertyEditorKind,
 	ComponentPropertyDefinition,
 	ComponentCategory,
@@ -20,8 +19,10 @@ export type {
 	CatalogFile,
 	CatalogSnapshot,
 	ParsedCatalogFile,
-	ComponentInfo,
-	ComponentQuery
+	ComponentGroup,
+	ApiValueType,
+	ComponentAgentInfo,
+	ApiComponentDefinition
 } from './definitions';
 
 export {
@@ -29,10 +30,9 @@ export {
 	mergeComponents,
 	mergeCategories,
 	resolveSnapshot,
-	describeComponent,
-	queryComponents,
-	getEditableProperties,
-	createNodeFromDefinition
+	toApiDefinition,
+	listApiDefinitions,
+	getEditableProperties
 } from './definitions';
 
 // Export the registry service

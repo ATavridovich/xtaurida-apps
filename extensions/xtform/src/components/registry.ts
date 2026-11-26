@@ -5,16 +5,12 @@
 
 import * as vscode from 'vscode';
 import {
+	ApiComponentDefinition,
 	CatalogSnapshot,
-	ComponentInfo,
-	ComponentOverride,
-	ComponentQuery,
 	ComponentCategory,
 	ParsedCatalogFile,
-	createNodeFromDefinition,
-	describeComponent,
+	listApiDefinitions,
 	parseCatalogFile,
-	queryComponents,
 	resolveSnapshot
 } from './definitions';
 import { ComponentApi } from '../api';
@@ -25,16 +21,13 @@ const CATALOG_FILE_NAME = 'components.json';
  * Owns the resolved component catalog and exposes it to the editor and, as
  * `ComponentApi`, to other extensions.
  *
- * Layers, lowest to highest priority:
- *  1. bundled `src/components/components.json` (ships with the extension)
- *  2. runtime registrations from other extensions (`registerComponents`)
+ * The catalog is the bundled `src/components/components.json`.
  *
  * User and workspace catalog files are intentionally not supported.
  */
 export class ComponentRegistry implements ComponentApi, vscode.Disposable {
 	private readonly disposables: vscode.Disposable[] = [];
 	private readonly onDidChangeEmitter = new vscode.EventEmitter<void>();
-	private readonly registrations = new Set<ComponentOverride[]>();
 	private bundled: ParsedCatalogFile | undefined;
 	private snapshot: CatalogSnapshot = { categories: [], commonProperties: [], components: [] };
 
@@ -63,37 +56,12 @@ export class ComponentRegistry implements ComponentApi, vscode.Disposable {
 		return this.snapshot;
 	}
 
-	public getComponents(query?: ComponentQuery): ComponentInfo[] {
-		return queryComponents(this.snapshot, query);
-	}
-
-	public getComponent(type: string, detail: ComponentQuery['detail'] = 'full'): ComponentInfo | undefined {
-		const component = this.snapshot.components.find(candidate => candidate.type === type);
-		return component ? describeComponent(component, detail) : undefined;
+	public getComponents(): ApiComponentDefinition[] {
+		return listApiDefinitions(this.snapshot);
 	}
 
 	public getCategories(): ComponentCategory[] {
 		return this.snapshot.categories.map(category => ({ ...category }));
-	}
-
-	public createNode(type: string, uuid: string): Record<string, unknown> | undefined {
-		const component = this.snapshot.components.find(candidate => candidate.type === type);
-		return component ? createNodeFromDefinition(component, uuid, () => `f-${Math.random().toString(36).slice(2, 11)}`) : undefined;
-	}
-
-	public registerComponents(components: ComponentOverride[]): vscode.Disposable {
-		const parsed = parseCatalogFile({ version: 1, components });
-		for (const error of parsed.errors) {
-			this.output.warn(`registerComponents: ${error}`);
-		}
-		const registration = parsed.components;
-		this.registrations.add(registration);
-		this.rebuild();
-		return new vscode.Disposable(() => {
-			if (this.registrations.delete(registration)) {
-				this.rebuild();
-			}
-		});
 	}
 
 	public dispose(): void {
@@ -123,7 +91,7 @@ export class ComponentRegistry implements ComponentApi, vscode.Disposable {
 	}
 
 	private rebuild(): void {
-		this.snapshot = resolveSnapshot(this.bundled, this.registrations);
+		this.snapshot = resolveSnapshot(this.bundled, []);
 		this.onDidChangeEmitter.fire();
 	}
 }
