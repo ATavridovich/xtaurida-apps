@@ -211,7 +211,7 @@
 				"needsOptions": true,
 				"description": [
 					"Dropdown selection. Use when options > 4 or space is limited.",
-					"Requires: options — one per line, e.g. \"Draft\nPublished\nArchived\n\""
+					"Requires: options — one per line, e.g. \"Draft\\nPublished\\nArchived\\n\""
 				]
 			}
 		},
@@ -243,7 +243,7 @@
 				"needsOptions": true,
 				"description": [
 					"Visible radio buttons. Use when options ≤ 4 and all should be visible.",
-					"Requires: options — one per line, e.g. \"Low\nMedium\nHigh\n\""
+					"Requires: options — one per line, e.g. \"Low\\nMedium\\nHigh\\n\""
 				]
 			}
 		},
