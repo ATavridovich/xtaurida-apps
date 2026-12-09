@@ -28,6 +28,26 @@
         "priority": "exclusive"
       }
     ],
+    "configuration": {
+      "title": "XTForm",
+      "properties": {
+        "xtform.scale": {
+          "type": "string",
+          "default": "default",
+          "enum": [
+            "compact",
+            "default",
+            "comfortable"
+          ],
+          "enumDescriptions": [
+            "Smaller spacing and text for form components.",
+            "Standard size of form components.",
+            "Larger spacing and text for form components."
+          ],
+          "description": "Controls the size of components in the XTForm viewer."
+        }
+      }
+    },
     "commands": [
       {
         "command": "xtform.reloadComponentCatalog",

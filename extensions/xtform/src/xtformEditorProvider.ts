@@ -32,6 +32,12 @@ import {
   parseInteractionFormActions
 } from './formActions';
 import { ComponentRegistry } from './components';
+import { normalizeScale } from './scale';
+
+/** Reads the `xtform.scale` setting, validated against the known presets. */
+function getScale() {
+  return normalizeScale(vscode.workspace.getConfiguration('xtform').get('scale'));
+}
 
 /**
  * Reads the form quick-menu actions declared by the xTaurida Agent
@@ -272,7 +278,7 @@ export class XtformEditorProvider implements vscode.CustomEditorProvider<XtformD
   <link rel="stylesheet" href="${styleUri}?v=${version}" />
   <title>XTForm Viewer</title>
 </head>
-<body>
+<body data-xtform-scale="${getScale()}">
   <div class="xtform-app">
     <div class="component-palette">
       <div class="palette-tabs">
@@ -323,6 +329,15 @@ class XtformEditor extends Disposable {
 
     // Re-send the catalog when a catalog file or registration changes
     this._disposables.push(this.catalog.onDidChange(() => this.updateWebview()));
+
+    // Re-send state (including the scale) when the size setting changes
+    this._disposables.push(
+      vscode.workspace.onDidChangeConfiguration(e => {
+        if (e.affectsConfiguration('xtform.scale')) {
+          this.updateWebview();
+        }
+      })
+    );
 
     // Listen for messages from webview
     this._disposables.push(
@@ -862,7 +877,8 @@ class XtformEditor extends Disposable {
       quickActions: getFormQuickActions(),
       applyAction: getFormApplyAction() ?? null,
       interactionFormActions: getInteractionFormActions(),
-      catalog: this.catalog.getSnapshot()
+      catalog: this.catalog.getSnapshot(),
+      scale: getScale()
     });
   }
 }

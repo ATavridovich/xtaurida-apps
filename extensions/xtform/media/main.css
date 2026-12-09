@@ -15,6 +15,59 @@ body {
   overflow: hidden;
 }
 
+/* Component size presets: `xtform.scale` sets body[data-xtform-scale].
+   Only the rendered form uses these tokens; designer chrome is unaffected. */
+body {
+  --xtform-font-size: var(--vscode-font-size);
+  --xtform-gap-root: 16px;
+  --xtform-gap-content: 12px;
+  --xtform-gap-field: 6px;
+  --xtform-gap-choice: 8px;
+  --xtform-pad-container: 16px;
+  --xtform-pad-header: 20px;
+  --xtform-pad-input: 6px 8px;
+  --xtform-pad-button: 4px 14px;
+  --xtform-pad-cell: 8px;
+  --xtform-pad-tab-button: 10px 16px;
+  --xtform-font-section-title: 1.2em;
+  --xtform-font-form-title: 1.8em;
+  --xtform-control-size: 16px;
+}
+
+body[data-xtform-scale="compact"] {
+  --xtform-font-size: calc(var(--vscode-font-size) * 0.9);
+  --xtform-gap-root: 8px;
+  --xtform-gap-content: 6px;
+  --xtform-gap-field: 3px;
+  --xtform-gap-choice: 4px;
+  --xtform-pad-container: 8px;
+  --xtform-pad-header: 10px;
+  --xtform-pad-input: 3px 6px;
+  --xtform-pad-button: 2px 10px;
+  --xtform-pad-cell: 4px;
+  --xtform-pad-tab-button: 5px 10px;
+  --xtform-font-section-title: 1.1em;
+  --xtform-font-form-title: 1.4em;
+  --xtform-control-size: 13px;
+}
+
+body[data-xtform-scale="comfortable"] {
+  --xtform-font-size: calc(var(--vscode-font-size) * 1.1);
+  --xtform-gap-root: 24px;
+  --xtform-gap-content: 18px;
+  --xtform-gap-field: 8px;
+  --xtform-gap-choice: 12px;
+  --xtform-pad-container: 24px;
+  --xtform-pad-header: 28px;
+  --xtform-pad-input: 9px 12px;
+  --xtform-pad-button: 6px 18px;
+  --xtform-pad-cell: 12px;
+  --xtform-pad-tab-button: 14px 22px;
+  --xtform-font-section-title: 1.3em;
+  --xtform-font-form-title: 2em;
+  --xtform-control-size: 20px;
+}
+
 /* Designer App Container */
 .xtform-app {
   display: flex;
@@ -28,20 +81,21 @@ body {
 .xtform-root {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--xtform-gap-root);
+  font-size: var(--xtform-font-size);
 }
 
 /* Section */
 .xtform-section {
   border: 1px solid var(--vscode-panel-border);
   border-radius: 4px;
-  padding: 16px;
+  padding: var(--xtform-pad-container);
   background-color: var(--vscode-editor-background);
 }
 
 .xtform-section-label {
   margin: 0 0 12px 0;
-  font-size: 1.2em;
+  font-size: var(--xtform-font-section-title);
   font-weight: 600;
   color: var(--vscode-editor-foreground);
   border-bottom: 1px solid var(--vscode-panel-border);
@@ -51,20 +105,20 @@ body {
 .xtform-section-content {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--xtform-gap-content);
 }
 
 /* Collapsible section */
 .xtform-collapsible-section {
   border: 1px solid var(--vscode-panel-border);
   border-radius: 4px;
-  padding: 16px;
+  padding: var(--xtform-pad-container);
   background-color: var(--vscode-editor-background);
 }
 
 .xtform-collapsible-section summary {
   cursor: pointer;
-  font-size: 1.2em;
+  font-size: var(--xtform-font-section-title);
   font-weight: 600;
   color: var(--vscode-editor-foreground);
   list-style: none;
@@ -81,7 +135,7 @@ body {
 .xtform-tab {
   border: 1px solid var(--vscode-panel-border);
   border-radius: 4px;
-  padding: 16px;
+  padding: var(--xtform-pad-container);
   background-color: var(--vscode-editor-background);
 }
 
@@ -97,12 +151,12 @@ body {
 .xtform-tab-content {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--xtform-gap-content);
 }
 
 /* Form header */
 .xtform-form-header {
-  padding: 20px;
+  padding: var(--xtform-pad-header);
   margin-bottom: 24px;
   border-bottom: 2px solid var(--vscode-panel-border);
   background-color: var(--vscode-editor-background);
@@ -128,7 +182,7 @@ body {
 
 .xtform-form-title {
   margin: 0 0 8px 0;
-  font-size: 1.8em;
+  font-size: var(--xtform-font-form-title);
   font-weight: 600;
   color: var(--vscode-editor-foreground);
 }
@@ -296,7 +350,7 @@ body {
 .xtform-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--xtform-gap-field);
 }
 
 .xtform-label {
@@ -316,13 +370,13 @@ body {
 .xtform-input,
 .xtform-textarea,
 .xtform-select {
-  padding: 6px 8px;
+  padding: var(--xtform-pad-input);
   border: 1px solid var(--vscode-input-border);
   border-radius: 2px;
   background-color: var(--vscode-input-background);
   color: var(--vscode-input-foreground);
   font-family: var(--vscode-font-family);
-  font-size: var(--vscode-font-size);
+  font-size: var(--xtform-font-size);
 }
 
 .xtform-input:focus,
@@ -348,15 +402,15 @@ body {
 
 .xtform-checkbox {
   cursor: pointer;
-  width: 16px;
-  height: 16px;
+  width: var(--xtform-control-size);
+  height: var(--xtform-control-size);
 }
 
 /* Radio group */
 .xtform-radio-group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--xtform-gap-choice);
 }
 
 .xtform-radio-label {
@@ -368,15 +422,15 @@ body {
 
 .xtform-radio {
   cursor: pointer;
-  width: 16px;
-  height: 16px;
+  width: var(--xtform-control-size);
+  height: var(--xtform-control-size);
 }
 
 /* Multiple choice */
 .xtform-multiple-choice {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--xtform-gap-choice);
 }
 
 /* FormLink */
@@ -467,7 +521,7 @@ body {
 
 .xtform-table-grid th,
 .xtform-table-grid td {
-  padding: 8px;
+  padding: var(--xtform-pad-cell);
   text-align: left;
   border: 1px solid var(--vscode-panel-border);
 }
@@ -612,7 +666,7 @@ body {
 }
 
 .xtform-tab-button {
-  padding: 10px 16px;
+  padding: var(--xtform-pad-tab-button);
   border: none;
   background: transparent;
   color: var(--vscode-tab-inactiveForeground);
@@ -643,7 +697,7 @@ body {
 
 .xtform-tab-panel {
   display: none;
-  padding: 16px;
+  padding: var(--xtform-pad-container);
 }
 
 .xtform-tab-panel.active {

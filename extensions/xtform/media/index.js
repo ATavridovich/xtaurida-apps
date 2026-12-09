@@ -7399,6 +7399,9 @@ ${end.comment}` : end.comment;
             catalog = message.catalog;
             renderPaletteTabs();
           }
+          if (typeof message.scale === "string") {
+            document.body.dataset.xtformScale = message.scale;
+          }
           quickActions = Array.isArray(message.quickActions) ? message.quickActions : [];
           applyAction = message.applyAction ?? null;
           interactionFormActions = message.interactionFormActions ?? {};
