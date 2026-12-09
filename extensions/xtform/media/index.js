@@ -6773,6 +6773,68 @@ ${end.comment}` : end.comment;
     }
   }
 
+  // src/relations.ts
+  function parseRelations(value) {
+    if (!Array.isArray(value)) {
+      return [];
+    }
+    const relations = [];
+    for (const entry of value) {
+      if (typeof entry === "object" && entry !== null) {
+        const { to, type } = entry;
+        if (typeof to === "string" && to.length > 0) {
+          relations.push({ to, type: typeof type === "string" ? type : "" });
+        }
+      }
+    }
+    return relations;
+  }
+  function collectRelations(root) {
+    const result = {};
+    const visit3 = (holder) => {
+      const relations = parseRelations(holder.relations);
+      if (relations.length > 0) {
+        result[holder.uuid] = relations;
+      }
+      holder.items?.forEach(visit3);
+    };
+    visit3(root);
+    return result;
+  }
+
+  // webview-src/relations.ts
+  var LABEL_SELECTOR = ":scope > .xtform-label, :scope > .xtform-section-label, :scope > summary, :scope > .xtform-tab-label, .xtform-form-title";
+  function decorateRelations(root, doc, onClick) {
+    for (const [uuid, relations] of Object.entries(collectRelations(doc))) {
+      const host = root.querySelector(`.xtform-component[data-uuid="${CSS.escape(uuid)}"]`);
+      if (!host) {
+        continue;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "xtform-relations-btn";
+      button.dataset.relationsUuid = uuid;
+      button.title = `Relations (${relations.length})`;
+      button.textContent = `\u{1F517} ${relations.length}`;
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onClick(uuid, button);
+      });
+      (host.querySelector(LABEL_SELECTOR) ?? host).appendChild(button);
+    }
+  }
+  function relationsMenuHtml(items, asmFound) {
+    if (!asmFound) {
+      return '<div class="xtform-relations-note">ASM database (.xtaurida/asm.db) not found</div>';
+    }
+    return items.map((item) => {
+      const kind = item.kind === "file" ? "file" : item.kind === "xtform" ? "form" : "unresolved";
+      const title = item.label ?? item.to;
+      return `<button type="button" class="xtform-relations-item${item.kind ? "" : " unresolved"}" data-to="${escapeHtml(item.to)}"${item.kind ? "" : " disabled"}><span class="xtform-relations-type">${escapeHtml(item.type || "related")}</span><span class="xtform-relations-target">${escapeHtml(title)}</span><span class="xtform-relations-kind">${kind}</span></button>`;
+    }).join("");
+  }
+
   // webview-src/index.ts
   var catalog = { categories: [], commonProperties: [], components: [] };
   var activePaletteCategory = null;
@@ -6857,6 +6919,23 @@ ${end.comment}` : end.comment;
       openFieldPopupEl.remove();
       openFieldPopupEl = null;
     }
+  }
+  var relationsAnchor = null;
+  function openRelationsMenu(anchor, uuid, items, asmFound) {
+    closeFieldPopup();
+    const popup = document.createElement("div");
+    popup.className = "xtform-status-popup xtform-relations-menu";
+    popup.innerHTML = relationsMenuHtml(items, asmFound);
+    popup.addEventListener("click", (event) => event.stopPropagation());
+    popup.querySelectorAll(".xtform-relations-item:not([disabled])").forEach((item) => {
+      item.addEventListener("click", () => {
+        closeFieldPopup();
+        vscode.postMessage({ type: "openRelation", uuid, to: item.dataset.to });
+      });
+    });
+    document.body.appendChild(popup);
+    openFieldPopupEl = popup;
+    positionPopupNearAnchor(popup, anchor);
   }
   function positionPopupNearAnchor(popup, anchor) {
     const offset = 4;
@@ -7028,6 +7107,10 @@ ${end.comment}` : end.comment;
       formPreview.innerHTML = formHeader + groupTabs(itemsHtml);
       setupEventListeners();
       mountRenderedViews(formPreview, viewHost);
+      decorateRelations(formPreview, doc, (uuid, anchor) => {
+        relationsAnchor = anchor;
+        vscode.postMessage({ type: "getRelations", uuid });
+      });
     } catch (error) {
       formPreview.innerHTML = `
       <div class="xtform-error">
@@ -7485,6 +7568,15 @@ ${end.comment}` : end.comment;
   window.addEventListener("message", (event) => {
     const message = event.data;
     switch (message.type) {
+      case "relations":
+        if (relationsAnchor?.isConnected) {
+          openRelationsMenu(relationsAnchor, message.uuid, message.items ?? [], message.asmFound === true);
+        }
+        break;
+      case "select":
+        selectComponent(message.uuid);
+        document.querySelector(`.xtform-component[data-uuid="${CSS.escape(message.uuid)}"]`)?.scrollIntoView({ block: "center" });
+        break;
       case "views":
         loadViewFiles(
           Array.isArray(message.files) ? message.files : [],

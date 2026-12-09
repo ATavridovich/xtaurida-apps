@@ -18,6 +18,7 @@ import { renderNode } from './components';
 import { ViewHost, mountRenderedViews, resetPendingMounts } from './components/registry';
 import { ViewFile, loadViewFiles } from './views';
 import { parseNodeType } from '../src/components/nodeType';
+import { RelationMenuItem, decorateRelations, relationsMenuHtml } from './relations';
 
 // The component catalog (palette, defaults, editable properties) is sent by the
 // extension host with every 'update' message — see src/components/definitions.ts.
@@ -191,6 +192,28 @@ function closeFieldPopup(): void {
 // Positions a popup just under its anchor, nudged back onto screen if it
 // would otherwise overflow the viewport. `popup` must already be in the DOM
 // when called, so its size can be measured.
+// Button whose relations dropdown was requested; the host answers with a 'relations' message.
+let relationsAnchor: HTMLElement | null = null;
+
+// Opens the relations dropdown under `anchor`; choosing an entry asks the
+// host to open its target (the host resolves it again from the item's `relations`).
+function openRelationsMenu(anchor: HTMLElement, uuid: string, items: RelationMenuItem[], asmFound: boolean): void {
+  closeFieldPopup();
+  const popup = document.createElement('div');
+  popup.className = 'xtform-status-popup xtform-relations-menu';
+  popup.innerHTML = relationsMenuHtml(items, asmFound);
+  popup.addEventListener('click', event => event.stopPropagation());
+  popup.querySelectorAll<HTMLButtonElement>('.xtform-relations-item:not([disabled])').forEach(item => {
+    item.addEventListener('click', () => {
+      closeFieldPopup();
+      vscode.postMessage({ type: 'openRelation', uuid, to: item.dataset.to });
+    });
+  });
+  document.body.appendChild(popup);
+  openFieldPopupEl = popup;
+  positionPopupNearAnchor(popup, anchor);
+}
+
 function positionPopupNearAnchor(popup: HTMLElement, anchor: HTMLElement): void {
   const offset = 4;
   const anchorRect = anchor.getBoundingClientRect();
@@ -434,6 +457,10 @@ function renderForm(doc: XtformDocument): void {
     formPreview.innerHTML = formHeader + groupTabs(itemsHtml);
     setupEventListeners();
     mountRenderedViews(formPreview, viewHost);
+    decorateRelations(formPreview, doc, (uuid, anchor) => {
+      relationsAnchor = anchor;
+      vscode.postMessage({ type: 'getRelations', uuid });
+    });
   } catch (error) {
     formPreview.innerHTML = `
       <div class="xtform-error">
@@ -1026,6 +1053,17 @@ window.addEventListener('message', event => {
   const message = event.data;
 
   switch (message.type) {
+    case 'relations':
+      if (relationsAnchor?.isConnected) {
+        openRelationsMenu(relationsAnchor, message.uuid, message.items ?? [], message.asmFound === true);
+      }
+      break;
+
+    case 'select':
+      selectComponent(message.uuid);
+      document.querySelector(`.xtform-component[data-uuid="${CSS.escape(message.uuid)}"]`)?.scrollIntoView({ block: 'center' });
+      break;
+
     case 'views':
       loadViewFiles(
         Array.isArray(message.files) ? message.files as ViewFile[] : [],

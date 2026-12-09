@@ -99,6 +99,9 @@ export interface XtformNode {
 
   /** Pending draft proposal for this item — see `XtformItemChanges` */
   changes?: XtformItemChanges;
+
+  /** Links to other forms, components and files — see `src/relations.ts` */
+  relations?: { to: string; type?: string }[];
 }
 
 /**
@@ -160,6 +163,9 @@ export interface XtformDocument {
 
   /** Presence of `changes.kind` signals a pending draft; `changes.status`/`changes.prev` mark the root's own change like any component's — see `XtformRootChanges` */
   changes?: XtformRootChanges;
+
+  /** Links to other forms, components and files — see `src/relations.ts` */
+  relations?: { to: string; type?: string }[];
 
   /** Child elements - sections and fields */
   items?: XtformNode[];

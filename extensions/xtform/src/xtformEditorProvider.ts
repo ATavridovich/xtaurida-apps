@@ -34,6 +34,11 @@ import {
 import { ComponentRegistry } from './components';
 import { normalizeScale } from './scale';
 import { ViewLoader } from './viewLoader';
+import * as fs from 'fs';
+import * as path from 'path';
+import { AsmRelationLookup, findAsmDb } from './asmLookup';
+import { openAsmDatabase } from './asmSqlite';
+import { RelationLookup, RelationTarget, parseRelations, resolveRelations } from './relations';
 
 /** Reads the `xtform.scale` setting, validated against the known presets. */
 function getScale() {
@@ -155,6 +160,11 @@ export class XtformEditorProvider implements vscode.CustomEditorProvider<XtformD
   private readonly _onDidChangeCustomDocument = new vscode.EventEmitter<vscode.CustomDocumentContentChangeEvent<XtformDocument>>();
   public readonly onDidChangeCustomDocument = this._onDidChangeCustomDocument.event;
 
+  /** Open editors by document uri, used to select a component after following a relation. */
+  private readonly editors = new Map<string, XtformEditor>();
+  /** Component to select once the form at a uri has loaded (key: uri string). */
+  private readonly pendingReveals = new Map<string, string>();
+
   constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly catalog: ComponentRegistry,
@@ -202,13 +212,42 @@ export class XtformEditorProvider implements vscode.CustomEditorProvider<XtformD
     });
 
     // Create editor instance
-    const editor = new XtformEditor(document, webviewPanel, this.catalog, this.viewLoader, this.output);
+    const key = document.uri.toString();
+    const editor = new XtformEditor(
+      document, webviewPanel, this.catalog, this.viewLoader, this.output,
+      target => this.openRelationTarget(target),
+      () => {
+        const uuid = this.pendingReveals.get(key);
+        this.pendingReveals.delete(key);
+        return uuid;
+      }
+    );
+    this.editors.set(key, editor);
 
     // Dispose when panel closes
     webviewPanel.onDidDispose(() => {
       changeSubscription.dispose();
+      this.editors.delete(key);
       editor.dispose();
     });
+  }
+
+  /**
+   * Opens the target of a relation: a form in this editor (selecting the
+   * linked component, if any) or any other file in the default editor.
+   */
+  private async openRelationTarget(target: RelationTarget): Promise<void> {
+    const uri = vscode.Uri.file(target.path);
+    if (target.kind !== 'xtform') {
+      await vscode.window.showTextDocument(uri);
+      return;
+    }
+    const key = uri.toString();
+    if (target.componentUuid) {
+      this.pendingReveals.set(key, target.componentUuid);
+    }
+    await vscode.commands.executeCommand('vscode.openWith', uri, XtformEditorProvider.viewType);
+    this.editors.get(key)?.revealPending();
   }
 
   /**
@@ -322,13 +361,16 @@ export class XtformEditorProvider implements vscode.CustomEditorProvider<XtformD
  */
 class XtformEditor extends Disposable {
   private editQueue = Promise.resolve();
+  private webviewReady = false;
 
   constructor(
     private readonly document: XtformDocument,
     private readonly panel: vscode.WebviewPanel,
     private readonly catalog: ComponentRegistry,
     private readonly viewLoader: ViewLoader,
-    private readonly output: vscode.LogOutputChannel
+    private readonly output: vscode.LogOutputChannel,
+    private readonly openTarget: (target: RelationTarget) => Promise<void>,
+    private readonly takePendingReveal: () => string | undefined
   ) {
     super();
 
@@ -413,8 +455,18 @@ class XtformEditor extends Disposable {
     switch (message.type) {
       case 'ready':
         // Webview is ready, send custom views first so the first render already uses them
+        this.webviewReady = true;
         this.sendViews();
         this.updateWebview();
+        this.revealPending();
+        break;
+
+      case 'getRelations':
+        this.handleGetRelations(String(message.uuid));
+        break;
+
+      case 'openRelation':
+        await this.handleOpenRelation(String(message.uuid), String(message.to));
         break;
 
       case 'viewError':
@@ -876,6 +928,82 @@ class XtformEditor extends Disposable {
     } catch (error) {
       vscode.window.showErrorMessage(
         `Failed to handle FormLink action: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+
+  /**
+   * Selects the component a followed relation points at, once the webview is ready
+   */
+  public revealPending(): void {
+    if (!this.webviewReady) {
+      return;
+    }
+    const uuid = this.takePendingReveal();
+    if (uuid) {
+      this.panel.webview.postMessage({ type: 'select', uuid });
+    }
+  }
+
+  /**
+   * Finds the ASM database that holds relation targets: the nearest
+   * `.xtaurida/asm.db` above this form, or else above a workspace folder.
+   */
+  private createRelationLookup(): RelationLookup | undefined {
+    const starts = [
+      path.dirname(this.document.uri.fsPath),
+      ...(vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri.fsPath)
+    ];
+    for (const start of starts) {
+      const dbFile = findAsmDb(start, fs.existsSync);
+      if (dbFile) {
+        return new AsmRelationLookup(dbFile, openAsmDatabase, error => {
+          this.output.warn(`Cannot read ${dbFile}: ${error instanceof Error ? error.message : String(error)}`);
+        });
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Resolves the relations of one item and sends them to the webview for its dropdown
+   */
+  private handleGetRelations(uuid: string): void {
+    const node = findNode(parseXtformDocument(this.document.content), uuid);
+    const lookup = this.createRelationLookup();
+    const resolved = resolveRelations(parseRelations(node?.relations), lookup ?? { find: () => undefined });
+    this.panel.webview.postMessage({
+      type: 'relations',
+      uuid,
+      asmFound: lookup !== undefined,
+      items: resolved.map(relation => ({
+        type: relation.type,
+        to: relation.to,
+        kind: relation.target?.kind,
+        label: relation.target?.label
+      }))
+    });
+  }
+
+  /**
+   * Follows one relation of an item. The target is resolved again here, and
+   * only identifiers listed in the item's own `relations` are accepted.
+   */
+  private async handleOpenRelation(uuid: string, to: string): Promise<void> {
+    const node = findNode(parseXtformDocument(this.document.content), uuid);
+    if (!parseRelations(node?.relations).some(relation => relation.to === to)) {
+      return;
+    }
+    const target = this.createRelationLookup()?.find(to);
+    if (!target) {
+      vscode.window.showWarningMessage(`Relation target ${to} was not found.`);
+      return;
+    }
+    try {
+      await this.openTarget(target);
+    } catch (error) {
+      vscode.window.showErrorMessage(
+        `Cannot open ${target.path}: ${error instanceof Error ? error.message : String(error)}`
       );
     }
   }
