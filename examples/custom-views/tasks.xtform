@@ -1,0 +1,66 @@
+"type": "Form"
+"uuid": "form-cv-001"
+"label": "Custom view demo"
+"description": "Table/Cards is drawn by .xtform/views/TableCards.js; Table/Missing has no view and falls back to Table"
+"items":
+  - "type": "Table/Cards"
+    "uuid": "t-cards"
+    "label": "Tasks"
+    "items":
+      - "type": "TextInput"
+        "uuid": "c-title"
+        "label": "Title"
+      - "type": "Select"
+        "uuid": "c-status"
+        "label": "Status"
+        "options": |
+          Todo
+          In Progress
+          Done
+      - "type": "IntegerInput"
+        "uuid": "c-points"
+        "label": "Points"
+      - "type": "Checkbox"
+        "uuid": "c-blocked"
+        "label": "Blocked"
+      - "type": "DatePicker"
+        "uuid": "c-due"
+        "label": "Due"
+    "data":
+      - "uuid": "r-1"
+        "props": {}
+        "data":
+          "c-title": "Write spec"
+          "c-status": "Done"
+          "c-points": 3
+          "c-blocked": false
+          "c-due": "2026-12-10"
+      - "uuid": "r-2"
+        "props": {}
+        "data":
+          "c-title": "Implement view loader"
+          "c-status": "In Progress"
+          "c-points": 5
+          "c-blocked": false
+          "c-due": "2026-12-12"
+      - "uuid": "r-3"
+        "props": {}
+        "data":
+          "c-title": "Try in Restricted Mode"
+          "c-status": "Todo"
+          "c-points": 1
+          "c-blocked": true
+          "c-due": "2026-12-15"
+  - "type": "Table/Missing"
+    "uuid": "t-plain"
+    "label": "Plain (no view -> falls back to Table)"
+    "items":
+      - "type": "TextInput"
+        "uuid": "p-name"
+        "label": "Name"
+    "data":
+      - "uuid": "pr-1"
+        "props": {}
+        "data":
+          "p-name": "fallback row"
+"revision": 4

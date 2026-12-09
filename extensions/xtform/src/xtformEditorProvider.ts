@@ -33,6 +33,7 @@ import {
 } from './formActions';
 import { ComponentRegistry } from './components';
 import { normalizeScale } from './scale';
+import { ViewLoader } from './viewLoader';
 
 /** Reads the `xtform.scale` setting, validated against the known presets. */
 function getScale() {
@@ -156,7 +157,9 @@ export class XtformEditorProvider implements vscode.CustomEditorProvider<XtformD
 
   constructor(
     private readonly extensionUri: vscode.Uri,
-    private readonly catalog: ComponentRegistry
+    private readonly catalog: ComponentRegistry,
+    private readonly viewLoader: ViewLoader,
+    private readonly output: vscode.LogOutputChannel
   ) { }
 
   /**
@@ -199,7 +202,7 @@ export class XtformEditorProvider implements vscode.CustomEditorProvider<XtformD
     });
 
     // Create editor instance
-    const editor = new XtformEditor(document, webviewPanel, this.catalog);
+    const editor = new XtformEditor(document, webviewPanel, this.catalog, this.viewLoader, this.output);
 
     // Dispose when panel closes
     webviewPanel.onDidDispose(() => {
@@ -323,12 +326,17 @@ class XtformEditor extends Disposable {
   constructor(
     private readonly document: XtformDocument,
     private readonly panel: vscode.WebviewPanel,
-    private readonly catalog: ComponentRegistry
+    private readonly catalog: ComponentRegistry,
+    private readonly viewLoader: ViewLoader,
+    private readonly output: vscode.LogOutputChannel
   ) {
     super();
 
     // Re-send the catalog when a catalog file or registration changes
     this._disposables.push(this.catalog.onDidChange(() => this.updateWebview()));
+
+    // Custom view files (.xtform/views) are re-sent whenever they change
+    this._disposables.push(this.viewLoader.onDidChange(() => this.sendViews()));
 
     // Re-send state (including the scale) when the size setting changes
     this._disposables.push(
@@ -404,8 +412,13 @@ class XtformEditor extends Disposable {
   private async onMessage(message: any): Promise<void> {
     switch (message.type) {
       case 'ready':
-        // Webview is ready, send initial content
+        // Webview is ready, send custom views first so the first render already uses them
+        this.sendViews();
         this.updateWebview();
+        break;
+
+      case 'viewError':
+        this.output.warn(`Custom view ${String(message.file)} failed: ${String(message.message)}`);
         break;
 
       case 'updateValue':
@@ -865,6 +878,13 @@ class XtformEditor extends Disposable {
         `Failed to handle FormLink action: ${error instanceof Error ? error.message : String(error)}`
       );
     }
+  }
+
+  /**
+   * Sends the custom view files (`.xtform/views`) to the webview
+   */
+  private sendViews(): void {
+    this.panel.webview.postMessage({ type: 'views', files: this.viewLoader.getFiles() });
   }
 
   /**

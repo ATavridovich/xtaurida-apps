@@ -5,6 +5,7 @@
 
 import * as YAML from 'yaml';
 import { XtformDocument, XtformItemChangesPrev, XtformNode, XtformParseError, XtformTableRow } from './xtformDocument';
+import { parseNodeType } from '../components/nodeType';
 
 /**
  * Node-level prefixes that are written as flat dotted keys on disk
@@ -499,7 +500,7 @@ function deleteNodeInPlace(root: XtformNode | XtformDocument, uuid: string): boo
   const index = root.items.findIndex(child => child.uuid === uuid);
   if (index !== -1) {
     const [removed] = root.items.splice(index, 1);
-    if (PROMOTABLE_CONTAINER_TYPES.has(removed.type) && Array.isArray(removed.items)) {
+    if (PROMOTABLE_CONTAINER_TYPES.has(parseNodeType(removed.type).base) && Array.isArray(removed.items)) {
       root.items.splice(index, 0, ...removed.items);
     }
     return true;

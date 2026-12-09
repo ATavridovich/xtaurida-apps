@@ -42,6 +42,24 @@ items:
       );
     });
 
+    test('promotes children of a container that has a custom view', () => {
+      const doc = parseXtformDocument(`
+type: Form
+uuid: "form-001"
+label: "Test Form"
+items:
+  - type: Section/Card
+    uuid: "s-001"
+    label: "A Card"
+    items:
+      - type: TextInput
+        uuid: "f-001"
+        label: "First"
+`);
+
+      assert.deepStrictEqual(deleteNode(doc, 's-001').items!.map(item => item.uuid), ['f-001']);
+    });
+
     test('promotes no items when the container had none', () => {
       const doc = parseXtformDocument(`
 type: Form

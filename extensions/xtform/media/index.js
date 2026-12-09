@@ -6257,6 +6257,18 @@ ${end.comment}` : end.comment;
     return doc.toJS(Object.assign({ reviver: _reviver }, options));
   }
 
+  // src/components/nodeType.ts
+  function parseNodeType(type) {
+    if (typeof type !== "string") {
+      return { base: "", view: void 0 };
+    }
+    const slash = type.indexOf("/");
+    if (slash <= 0 || slash === type.length - 1) {
+      return { base: type, view: void 0 };
+    }
+    return { base: type.slice(0, slash), view: type.slice(slash + 1) };
+  }
+
   // src/parsers/yamlParser.ts
   var DOTTED_KEY_PREFIXES = ["instructions", "changes"];
   function unflattenObjectKeys(obj) {
@@ -6384,12 +6396,55 @@ ${end.comment}` : end.comment;
 
   // webview-src/components/registry.ts
   var renderers = /* @__PURE__ */ new Map();
+  var views = /* @__PURE__ */ new Map();
+  var pendingMounts = [];
+  var helpers = { escapeHtml, renderChild: (node) => renderNode(node) };
   function registerRenderer(type, renderer) {
     renderers.set(type, renderer);
   }
+  function registerView(type, view, file = "") {
+    views.set(type, { file, view });
+  }
+  function unregisterViewsFromFile(file) {
+    for (const [type, entry] of views) {
+      if (entry.file === file) {
+        views.delete(type);
+      }
+    }
+  }
   function renderNode(node) {
-    const renderer = renderers.get(node.type);
+    const entry = views.get(node.type);
+    if (entry) {
+      try {
+        const html = entry.view.render(node, helpers);
+        if (entry.view.mount) {
+          pendingMounts.push(node);
+        }
+        return `<div class="xtform-component xtform-custom-view${draftStatusClass(node)}" data-uuid="${escapeHtml(node.uuid)}" data-view="${escapeHtml(node.type)}">${html}</div>`;
+      } catch (error) {
+        console.error(`XTForm view ${node.type} failed to render`, error);
+      }
+    }
+    const renderer = renderers.get(parseNodeType(node.type).base);
     return renderer ? renderer(node) : renderUnknown(node);
+  }
+  function resetPendingMounts() {
+    pendingMounts = [];
+  }
+  function mountRenderedViews(root, host) {
+    const nodes = pendingMounts;
+    pendingMounts = [];
+    for (const node of nodes) {
+      const element = Array.from(root.querySelectorAll(".xtform-custom-view")).find((el) => el.dataset.uuid === node.uuid);
+      if (!element) {
+        continue;
+      }
+      try {
+        views.get(node.type)?.view.mount?.(element, node, host);
+      } catch (error) {
+        console.error(`XTForm view ${node.type} failed to mount`, error);
+      }
+    }
   }
   function renderUnknown(node) {
     return `
@@ -6682,12 +6737,49 @@ ${end.comment}` : end.comment;
   registerRenderer("FormLink", renderFormLink);
   registerRenderer("Table", renderTable);
 
+  // webview-src/views.ts
+  var FILE_ATTRIBUTE = "data-xtform-view-file";
+  function loadViewFiles(files, nonce, report) {
+    document.querySelectorAll(`[${FILE_ATTRIBUTE}]`).forEach((element) => {
+      unregisterViewsFromFile(element.getAttribute(FILE_ATTRIBUTE) ?? "");
+      element.remove();
+    });
+    let currentFile = "";
+    window.xtform = { registerView: (type, view) => registerView(type, view, currentFile) };
+    for (const { file, content } of files) {
+      currentFile = file;
+      const isStyle = file.endsWith(".css");
+      const element = document.createElement(isStyle ? "style" : "script");
+      element.setAttribute(FILE_ATTRIBUTE, file);
+      if (!isStyle) {
+        element.nonce = nonce;
+      }
+      element.textContent = content;
+      let failure;
+      const onError = (event) => {
+        failure = event.message;
+        event.preventDefault();
+      };
+      window.addEventListener("error", onError);
+      try {
+        document.head.appendChild(element);
+      } finally {
+        window.removeEventListener("error", onError);
+      }
+      if (failure !== void 0) {
+        unregisterViewsFromFile(file);
+        report(file, failure);
+      }
+    }
+  }
+
   // webview-src/index.ts
   var catalog = { categories: [], commonProperties: [], components: [] };
   var activePaletteCategory = null;
   var currentDoc = null;
   var selectedUuid = null;
   var vscode = acquireVsCodeApi();
+  var scriptNonce = document.currentScript?.nonce ?? "";
   var quickActions = [];
   var openQuickMenu = null;
   var applyAction = null;
@@ -6905,6 +6997,7 @@ ${end.comment}` : end.comment;
     const formPreview = document.getElementById("form-preview");
     if (!formPreview)
       return;
+    resetPendingMounts();
     try {
       const pendingChangeCount = countPendingChanges(doc);
       const hasPendingChanges = pendingChangeCount > 0;
@@ -6934,6 +7027,7 @@ ${end.comment}` : end.comment;
       const itemsHtml = doc.items ? doc.items.map((node) => renderNode(node)).join("\n") : '<p class="no-selection">No components in form</p>';
       formPreview.innerHTML = formHeader + groupTabs(itemsHtml);
       setupEventListeners();
+      mountRenderedViews(formPreview, viewHost);
     } catch (error) {
       formPreview.innerHTML = `
       <div class="xtform-error">
@@ -7096,7 +7190,7 @@ ${end.comment}` : end.comment;
     }
     const hasPendingChanges = node.type !== "Form" && !!node.changes?.status;
     const pendingChangesTitle = hasPendingChanges ? "This component has pending changes \u2014 resolve them via its status badge first" : "";
-    const propertyFieldsHtml = getEditableProperties(catalog, node.type).map((property) => renderPropertyField(property, node)).join("");
+    const propertyFieldsHtml = getEditableProperties(catalog, parseNodeType(node.type).base).map((property) => renderPropertyField(property, node)).join("");
     const html = `
     <div class="property-form">
       <div class="property-section">
@@ -7142,7 +7236,7 @@ ${end.comment}` : end.comment;
   function setupPropertyEditorListeners(uuid) {
     const node = currentDoc ? findNode(currentDoc, uuid) : null;
     if (node) {
-      for (const property of getEditableProperties(catalog, node.type)) {
+      for (const property of getEditableProperties(catalog, parseNodeType(node.type).base)) {
         const input = document.getElementById(`prop-${property.key}`);
         input?.addEventListener("input", () => {
           sendUpdateProperty(uuid, property.key, property.editor === "options" ? normalizeOptionsText(input.value) : input.value);
@@ -7247,7 +7341,8 @@ ${end.comment}` : end.comment;
     return "f-" + Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
   }
   function isContainer(type) {
-    return type === "Form" || catalog.components.some((c) => c.type === type && c.container);
+    const base = parseNodeType(type).base;
+    return base === "Form" || catalog.components.some((c) => c.type === base && c.container);
   }
   function findNode(doc, uuid) {
     if (doc.uuid === uuid) {
@@ -7381,9 +7476,25 @@ ${end.comment}` : end.comment;
       action
     });
   }
+  var viewHost = {
+    updateValue: sendUpdateValue,
+    updateTableCell: sendUpdateTableCell,
+    addTableRow: sendAddTableRow,
+    deleteTableRow: sendDeleteTableRow
+  };
   window.addEventListener("message", (event) => {
     const message = event.data;
     switch (message.type) {
+      case "views":
+        loadViewFiles(
+          Array.isArray(message.files) ? message.files : [],
+          scriptNonce,
+          (file, error) => vscode.postMessage({ type: "viewError", file, message: error })
+        );
+        if (currentDoc) {
+          renderForm(currentDoc);
+        }
+        break;
       case "update":
         try {
           const activeElement = document.activeElement;

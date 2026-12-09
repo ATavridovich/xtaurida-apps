@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { draftStatusBadgeHtml, draftStatusClass, escapeHtml } from '../../webview-src/htmlHelpers';
-import { registerRenderer, renderNode } from '../../webview-src/components/registry';
+import { registerRenderer, registerView, renderNode, unregisterViewsFromFile } from '../../webview-src/components/registry';
 import '../../webview-src/components';
 import { XtformNode } from '../../webview-src/types';
 
@@ -69,5 +69,33 @@ suite('Webview component registry', () => {
       { empty: empty.includes('No rows yet'), filled: filled.includes('data-row-uuid="r1"') && filled.includes('value="x"') },
       { empty: true, filled: true }
     );
+  });
+});
+
+suite('Webview custom views', () => {
+  const table = node({ type: 'Table/Gantt', uuid: 't1' });
+
+  teardown(() => unregisterViewsFromFile('gantt.js'));
+
+  test('a registered view is rendered inside a selectable wrapper', () => {
+    registerView('Table/Gantt', { render: n => `<b>${n.uuid}</b>` }, 'gantt.js');
+    assert.strictEqual(
+      renderNode(table),
+      '<div class="xtform-component xtform-custom-view" data-uuid="t1" data-view="Table/Gantt"><b>t1</b></div>'
+    );
+  });
+
+  test('without a view, a throwing view or after unregistering, the base component is rendered', () => {
+    const standard = renderNode(node({ type: 'Table', uuid: 't1' }));
+    const withoutView = renderNode(table);
+    registerView('Table/Gantt', { render: () => { throw new Error('boom'); } }, 'gantt.js');
+    const throwing = renderNode(table);
+    registerView('Table/Gantt', { render: () => 'ok' }, 'gantt.js');
+    unregisterViewsFromFile('gantt.js');
+    assert.deepStrictEqual([withoutView, throwing, renderNode(table)], [standard, standard, standard]);
+  });
+
+  test('an unknown base keeps the placeholder with the full type', () => {
+    assert.match(renderNode(node({ type: 'Nope/View' })), /Unknown component type: Nope\/View/);
   });
 });

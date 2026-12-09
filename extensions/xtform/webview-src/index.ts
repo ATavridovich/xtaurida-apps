@@ -15,6 +15,9 @@ import { FormAction, InteractionFormActions, getInteractionActionsForForm } from
 import type { XtformDocument, XtformNode, XtformTableRow } from './types';
 import { draftStatusBadgeHtml, draftStatusClass, escapeHtml } from './htmlHelpers';
 import { renderNode } from './components';
+import { ViewHost, mountRenderedViews, resetPendingMounts } from './components/registry';
+import { ViewFile, loadViewFiles } from './views';
+import { parseNodeType } from '../src/components/nodeType';
 
 // The component catalog (palette, defaults, editable properties) is sent by the
 // extension host with every 'update' message — see src/components/definitions.ts.
@@ -25,6 +28,8 @@ let activePaletteCategory: string | null = null;
 let currentDoc: XtformDocument | null = null;
 let selectedUuid: string | null = null;
 const vscode = acquireVsCodeApi();
+// Nonce of this script's own <script> element, reused for custom view scripts (see views.ts).
+const scriptNonce = (document.currentScript as HTMLScriptElement | null)?.nonce ?? '';
 
 // === QUICK ACTIONS MENU ===
 // Populated from the extension host (see the 'update' message handler),
@@ -363,6 +368,7 @@ function groupTabs(html: string): string {
 function renderForm(doc: XtformDocument): void {
   const formPreview = document.getElementById('form-preview');
   if (!formPreview) return;
+  resetPendingMounts();
 
   try {
     // Draft toolbar: "{title} (pending changes — {N} remaining)" + Accept
@@ -427,6 +433,7 @@ function renderForm(doc: XtformDocument): void {
 
     formPreview.innerHTML = formHeader + groupTabs(itemsHtml);
     setupEventListeners();
+    mountRenderedViews(formPreview, viewHost);
   } catch (error) {
     formPreview.innerHTML = `
       <div class="xtform-error">
@@ -636,7 +643,7 @@ function renderPropertyEditor(uuid: string): void {
     ? 'This component has pending changes — resolve them via its status badge first'
     : '';
 
-  const propertyFieldsHtml = getEditableProperties(catalog, node.type)
+  const propertyFieldsHtml = getEditableProperties(catalog, parseNodeType(node.type).base)
     .map(property => renderPropertyField(property, node as unknown as Record<string, unknown>))
     .join('');
 
@@ -688,7 +695,7 @@ function renderPropertyField(property: ComponentPropertyDefinition, node: Record
 function setupPropertyEditorListeners(uuid: string): void {
   const node = currentDoc ? findNode(currentDoc, uuid) : null;
   if (node) {
-    for (const property of getEditableProperties(catalog, node.type)) {
+    for (const property of getEditableProperties(catalog, parseNodeType(node.type).base)) {
       const input = document.getElementById(`prop-${property.key}`) as HTMLInputElement | HTMLTextAreaElement | null;
       input?.addEventListener('input', () => {
         sendUpdateProperty(uuid, property.key, property.editor === 'options' ? normalizeOptionsText(input.value) : input.value);
@@ -832,7 +839,8 @@ function isContainer(type: string): boolean {
   // Containers are declared in the catalog (`container: true`). A Table is one
   // so that selecting it and clicking any Input component in the palette adds
   // it as a new column (see handleAddComponent).
-  return type === 'Form' || catalog.components.some(c => c.type === type && c.container);
+  const base = parseNodeType(type).base;
+  return base === 'Form' || catalog.components.some(c => c.type === base && c.container);
 }
 
 function findNode(doc: XtformDocument, uuid: string): XtformNode | XtformDocument | null {
@@ -1004,12 +1012,31 @@ function sendFormLinkAction(uuid: string, action: string): void {
   });
 }
 
+/** What a custom view may do to the data model: the same edits the standard components send. */
+const viewHost: ViewHost = {
+  updateValue: sendUpdateValue,
+  updateTableCell: sendUpdateTableCell,
+  addTableRow: sendAddTableRow,
+  deleteTableRow: sendDeleteTableRow
+};
+
 // === INITIALIZATION ===
 
 window.addEventListener('message', event => {
   const message = event.data;
 
   switch (message.type) {
+    case 'views':
+      loadViewFiles(
+        Array.isArray(message.files) ? message.files as ViewFile[] : [],
+        scriptNonce,
+        (file, error) => vscode.postMessage({ type: 'viewError', file, message: error })
+      );
+      if (currentDoc) {
+        renderForm(currentDoc);
+      }
+      break;
+
     case 'update':
       try {
         // Save focus state before re-rendering
