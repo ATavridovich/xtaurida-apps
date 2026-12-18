@@ -646,6 +646,7 @@ function selectComponent(uuid: string): void {
     element.classList.add('selected');
     selectedUuid = uuid;
     renderPropertyEditor(uuid);
+    if (lockedReason !== null) { applyLock(lockedReason); } // the panel was drawn just now
   }
 }
 
@@ -1047,6 +1048,43 @@ const viewHost: ViewHost = {
   deleteTableRow: sendDeleteTableRow
 };
 
+// === LOCK ===
+
+/** Why the form is closed to editing (another extension is working on it), or null. */
+let lockedReason: string | null = null;
+
+const EDIT_CONTROLS = [
+  '.form-preview input', '.form-preview textarea', '.form-preview select',
+  '.property-content input', '.property-content textarea', '.property-content select',
+  '.component-palette button'
+].join(', ');
+
+/**
+ * Shows the form as read-only while it is locked: a banner with the reason, and every control that edits
+ * switched off (only those this function switched off are switched on again). The extension ignores edits
+ * of a locked form anyway; this is what the user sees. Call it after each render.
+ */
+function applyLock(reason: string | null): void {
+  lockedReason = reason;
+  document.body.classList.toggle('xtform-locked', reason !== null);
+  const banner = document.getElementById('lock-banner');
+  if (banner) {
+    banner.hidden = reason === null;
+    banner.textContent = reason === null ? '' : `Read-only: ${reason}`;
+  }
+  document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement>(EDIT_CONTROLS).forEach(el => {
+    if (reason !== null) {
+      if (!el.disabled) {
+        el.disabled = true;
+        el.dataset.lockDisabled = 'true';
+      }
+    } else if (el.dataset.lockDisabled === 'true') {
+      el.disabled = false;
+      delete el.dataset.lockDisabled;
+    }
+  });
+}
+
 // === INITIALIZATION ===
 
 window.addEventListener('message', event => {
@@ -1105,6 +1143,7 @@ window.addEventListener('message', event => {
         currentDoc = YAML.parse(message.content) as XtformDocument;
         unflattenNode(currentDoc);
         renderForm(currentDoc);
+        applyLock(typeof message.locked === 'string' ? message.locked : null);
 
         // Restore focus and cursor position
         if (hasFocus) {

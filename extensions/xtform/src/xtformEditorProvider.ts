@@ -24,6 +24,7 @@ import {
 import { XtformDocument as XtformDocumentType, XtformNode, XtformTableRow } from './parsers/xtformDocument';
 import { getNonce } from './util/uuid';
 import { Disposable } from './util/dispose';
+import { FormLocks, lockKey } from './formLocks';
 import {
   FormAction,
   InteractionFormActions,
@@ -90,6 +91,13 @@ function getFormApplyAction(): FormAction | undefined {
 /**
  * Custom document for .xtform files with dirty state tracking
  */
+/** The messages of the webview that change the form; a locked form takes none of them. */
+const EDIT_MESSAGES: ReadonlySet<string> = new Set([
+  'updateValue', 'updateProperty', 'acceptModifiedField', 'cancelModifiedField', 'resolveAddedRemovedItem',
+  'acceptAllChanges', 'rejectAllChanges', 'addComponent', 'deleteComponent', 'duplicateComponent',
+  'addTableRow', 'deleteTableRow', 'updateTableCell', 'formLinkAction'
+]);
+
 class XtformDocument implements vscode.CustomDocument {
   private _content: string;
   private _dirty: boolean = false;
@@ -169,7 +177,8 @@ export class XtformEditorProvider implements vscode.CustomEditorProvider<XtformD
     private readonly extensionUri: vscode.Uri,
     private readonly catalog: ComponentRegistry,
     private readonly viewLoader: ViewLoader,
-    private readonly output: vscode.LogOutputChannel
+    private readonly output: vscode.LogOutputChannel,
+    private readonly locks: FormLocks
   ) { }
 
   /**
@@ -214,7 +223,7 @@ export class XtformEditorProvider implements vscode.CustomEditorProvider<XtformD
     // Create editor instance
     const key = document.uri.toString();
     const editor = new XtformEditor(
-      document, webviewPanel, this.catalog, this.viewLoader, this.output,
+      document, webviewPanel, this.catalog, this.viewLoader, this.output, this.locks,
       target => this.openRelationTarget(target),
       () => {
         const uuid = this.pendingReveals.get(key);
@@ -321,6 +330,7 @@ export class XtformEditorProvider implements vscode.CustomEditorProvider<XtformD
   <title>XTForm Viewer</title>
 </head>
 <body data-xtform-scale="${getScale()}">
+  <div class="lock-banner" id="lock-banner" hidden></div>
   <div class="xtform-app">
     <div class="component-palette">
       <div class="palette-tabs">
@@ -369,10 +379,20 @@ class XtformEditor extends Disposable {
     private readonly catalog: ComponentRegistry,
     private readonly viewLoader: ViewLoader,
     private readonly output: vscode.LogOutputChannel,
+    private readonly locks: FormLocks,
     private readonly openTarget: (target: RelationTarget) => Promise<void>,
     private readonly takePendingReveal: () => string | undefined
   ) {
     super();
+
+    // A form another extension works on is shown as closed (and is again open when it lets go)
+    this._disposables.push(
+      this.locks.onDidChange(key => {
+        if (key === lockKey(this.document.uri.fsPath)) {
+          this.updateWebview();
+        }
+      })
+    );
 
     // Re-send the catalog when a catalog file or registration changes
     this._disposables.push(this.catalog.onDidChange(() => this.updateWebview()));
@@ -452,6 +472,12 @@ class XtformEditor extends Disposable {
    * Handles messages from webview
    */
   private async onMessage(message: any): Promise<void> {
+    // The webview shows a closed form as read-only; an edit that still arrives (an old view, a custom view) is not applied
+    if (EDIT_MESSAGES.has(message.type) && this.lockReason() !== undefined) {
+      this.output.info(`Ignored "${String(message.type)}": the form is locked (${this.lockReason()})`);
+      this.updateWebview();
+      return;
+    }
     switch (message.type) {
       case 'ready':
         // Webview is ready, send custom views first so the first render already uses them
@@ -1015,6 +1041,10 @@ class XtformEditor extends Disposable {
     this.panel.webview.postMessage({ type: 'views', files: this.viewLoader.getFiles() });
   }
 
+  private lockReason(): string | undefined {
+    return this.locks.reason(lockKey(this.document.uri.fsPath));
+  }
+
   /**
    * Sends updated content to webview
    */
@@ -1026,7 +1056,8 @@ class XtformEditor extends Disposable {
       applyAction: getFormApplyAction() ?? null,
       interactionFormActions: getInteractionFormActions(),
       catalog: this.catalog.getSnapshot(),
-      scale: getScale()
+      scale: getScale(),
+      locked: this.lockReason() ?? null
     });
   }
 }

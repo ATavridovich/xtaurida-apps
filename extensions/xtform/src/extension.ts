@@ -3,6 +3,7 @@ import { XtformEditorProvider } from './xtformEditorProvider';
 import { ComponentRegistry } from './components';
 import { XtformApi } from './api';
 import { ViewLoader } from './viewLoader';
+import { FormLocks, lockKey } from './formLocks';
 
 /**
  * Extension activation point
@@ -23,7 +24,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Xtform
   );
 
   // Register custom editor provider
-  const provider = new XtformEditorProvider(context.extensionUri, registry, viewLoader, output);
+  const locks = new FormLocks();
+  const provider = new XtformEditorProvider(context.extensionUri, registry, viewLoader, output, locks);
   context.subscriptions.push(
     vscode.window.registerCustomEditorProvider(
       XtformEditorProvider.viewType,
@@ -35,7 +37,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<Xtform
     )
   );
 
-  return { apiVersion: 1, components: registry };
+  return {
+    apiVersion: 1,
+    components: registry,
+    forms: { lockForm: (uri, reason) => locks.lock(lockKey(uri.fsPath), reason) }
+  };
 }
 
 /**

@@ -7260,6 +7260,9 @@ ${end.comment}` : end.comment;
       element.classList.add("selected");
       selectedUuid = uuid;
       renderPropertyEditor(uuid);
+      if (lockedReason !== null) {
+        applyLock(lockedReason);
+      }
     }
   }
   function renderPropertyEditor(uuid) {
@@ -7565,6 +7568,36 @@ ${end.comment}` : end.comment;
     addTableRow: sendAddTableRow,
     deleteTableRow: sendDeleteTableRow
   };
+  var lockedReason = null;
+  var EDIT_CONTROLS = [
+    ".form-preview input",
+    ".form-preview textarea",
+    ".form-preview select",
+    ".property-content input",
+    ".property-content textarea",
+    ".property-content select",
+    ".component-palette button"
+  ].join(", ");
+  function applyLock(reason) {
+    lockedReason = reason;
+    document.body.classList.toggle("xtform-locked", reason !== null);
+    const banner = document.getElementById("lock-banner");
+    if (banner) {
+      banner.hidden = reason === null;
+      banner.textContent = reason === null ? "" : `Read-only: ${reason}`;
+    }
+    document.querySelectorAll(EDIT_CONTROLS).forEach((el) => {
+      if (reason !== null) {
+        if (!el.disabled) {
+          el.disabled = true;
+          el.dataset.lockDisabled = "true";
+        }
+      } else if (el.dataset.lockDisabled === "true") {
+        el.disabled = false;
+        delete el.dataset.lockDisabled;
+      }
+    });
+  }
   window.addEventListener("message", (event) => {
     const message = event.data;
     switch (message.type) {
@@ -7611,6 +7644,7 @@ ${end.comment}` : end.comment;
           currentDoc = parse(message.content);
           unflattenNode(currentDoc);
           renderForm(currentDoc);
+          applyLock(typeof message.locked === "string" ? message.locked : null);
           if (hasFocus) {
             let restoredElement = null;
             if (elementId && elementId.startsWith("prop-")) {

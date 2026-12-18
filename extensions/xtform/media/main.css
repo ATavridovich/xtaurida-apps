@@ -1372,3 +1372,19 @@ body[data-xtform-scale="comfortable"] {
   color: var(--vscode-descriptionForeground);
   font-size: 12px;
 }
+
+/* A form that another extension works on: a banner, and nothing that edits */
+.lock-banner {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--vscode-foreground);
+  background: var(--vscode-inputValidation-warningBackground, #352a05);
+  border-bottom: 1px solid var(--vscode-inputValidation-warningBorder, #b89500);
+}
+.lock-banner[hidden] {
+  display: none;
+}
+.xtform-locked .form-preview,
+.xtform-locked .property-content {
+  opacity: 0.75;
+}
