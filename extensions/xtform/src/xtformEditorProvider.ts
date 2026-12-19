@@ -330,7 +330,14 @@ export class XtformEditorProvider implements vscode.CustomEditorProvider<XtformD
   <title>XTForm Viewer</title>
 </head>
 <body data-xtform-scale="${getScale()}">
-  <div class="lock-banner" id="lock-banner" hidden></div>
+  <div class="lock-banner" id="lock-banner" role="status" hidden>
+    <span class="lock-spinner" aria-hidden="true"></span>
+    <div class="lock-text">
+      <div class="lock-head"><span id="lock-title"></span><span id="lock-status"></span></div>
+      <div class="lock-reason" id="lock-reason"></div>
+    </div>
+    <button type="button" class="lock-cancel" id="lock-cancel" hidden>Cancel</button>
+  </div>
   <div class="xtform-app">
     <div class="component-palette">
       <div class="palette-tabs">
@@ -390,6 +397,11 @@ class XtformEditor extends Disposable {
       this.locks.onDidChange(key => {
         if (key === lockKey(this.document.uri.fsPath)) {
           this.updateWebview();
+        }
+      }),
+      this.locks.onDidChangeStatus(key => {
+        if (key === lockKey(this.document.uri.fsPath)) {
+          this.panel.webview.postMessage({ type: 'lockStatus', locked: this.lockState() });
         }
       })
     );
@@ -479,6 +491,10 @@ class XtformEditor extends Disposable {
       return;
     }
     switch (message.type) {
+      case 'cancelLocked':
+        this.locks.cancel(lockKey(this.document.uri.fsPath));
+        break;
+
       case 'ready':
         // Webview is ready, send custom views first so the first render already uses them
         this.webviewReady = true;
@@ -1041,6 +1057,10 @@ class XtformEditor extends Disposable {
     this.panel.webview.postMessage({ type: 'views', files: this.viewLoader.getFiles() });
   }
 
+  private lockState() {
+    return this.locks.state(lockKey(this.document.uri.fsPath)) ?? null;
+  }
+
   private lockReason(): string | undefined {
     return this.locks.reason(lockKey(this.document.uri.fsPath));
   }
@@ -1057,7 +1077,7 @@ class XtformEditor extends Disposable {
       interactionFormActions: getInteractionFormActions(),
       catalog: this.catalog.getSnapshot(),
       scale: getScale(),
-      locked: this.lockReason() ?? null
+      locked: this.lockState()
     });
   }
 }

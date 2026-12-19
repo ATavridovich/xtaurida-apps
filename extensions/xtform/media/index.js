@@ -7260,8 +7260,8 @@ ${end.comment}` : end.comment;
       element.classList.add("selected");
       selectedUuid = uuid;
       renderPropertyEditor(uuid);
-      if (lockedReason !== null) {
-        applyLock(lockedReason);
+      if (lockedState !== null) {
+        applyLock(lockedState);
       }
     }
   }
@@ -7568,7 +7568,7 @@ ${end.comment}` : end.comment;
     addTableRow: sendAddTableRow,
     deleteTableRow: sendDeleteTableRow
   };
-  var lockedReason = null;
+  var lockedState = null;
   var EDIT_CONTROLS = [
     ".form-preview input",
     ".form-preview textarea",
@@ -7578,14 +7578,32 @@ ${end.comment}` : end.comment;
     ".property-content select",
     ".component-palette button"
   ].join(", ");
-  function applyLock(reason) {
-    lockedReason = reason;
-    document.body.classList.toggle("xtform-locked", reason !== null);
+  function drawLockPanel(lock) {
     const banner = document.getElementById("lock-banner");
-    if (banner) {
-      banner.hidden = reason === null;
-      banner.textContent = reason === null ? "" : `Read-only: ${reason}`;
+    const title = document.getElementById("lock-title");
+    const status = document.getElementById("lock-status");
+    const reason = document.getElementById("lock-reason");
+    const cancel = document.getElementById("lock-cancel");
+    if (!banner || !title || !status || !reason || !cancel) {
+      return;
     }
+    banner.hidden = lock === null;
+    if (lock === null) {
+      return;
+    }
+    banner.classList.toggle("busy", lock.status !== "");
+    title.textContent = lock.title || "Read-only";
+    status.textContent = lock.cancel === "asked" ? "cancelling\u2026" : lock.status;
+    reason.textContent = lock.reason;
+    cancel.hidden = lock.cancel === "no";
+    cancel.disabled = lock.cancel === "asked";
+  }
+  document.getElementById("lock-cancel")?.addEventListener("click", () => vscode.postMessage({ type: "cancelLocked" }));
+  function applyLock(lock) {
+    lockedState = lock;
+    const reason = lock?.reason ?? null;
+    drawLockPanel(lock);
+    document.body.classList.toggle("xtform-locked", reason !== null);
     document.querySelectorAll(EDIT_CONTROLS).forEach((el) => {
       if (reason !== null) {
         if (!el.disabled) {
@@ -7601,6 +7619,10 @@ ${end.comment}` : end.comment;
   window.addEventListener("message", (event) => {
     const message = event.data;
     switch (message.type) {
+      case "lockStatus":
+        lockedState = message.locked ?? null;
+        drawLockPanel(lockedState);
+        break;
       case "relations":
         if (relationsAnchor?.isConnected) {
           openRelationsMenu(relationsAnchor, message.uuid, message.items ?? [], message.asmFound === true);
@@ -7644,7 +7666,7 @@ ${end.comment}` : end.comment;
           currentDoc = parse(message.content);
           unflattenNode(currentDoc);
           renderForm(currentDoc);
-          applyLock(typeof message.locked === "string" ? message.locked : null);
+          applyLock(message.locked ?? null);
           if (hasFocus) {
             let restoredElement = null;
             if (elementId && elementId.startsWith("prop-")) {

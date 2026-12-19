@@ -40,7 +40,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Xtform
   return {
     apiVersion: 1,
     components: registry,
-    forms: { lockForm: (uri, reason) => locks.lock(lockKey(uri.fsPath), reason) }
+    forms: { lockForm: (uri, reason, options) => locks.lock(lockKey(uri.fsPath), reason, options) }
   };
 }
 

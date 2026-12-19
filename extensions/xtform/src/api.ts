@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import type * as vscode from 'vscode';
+import type { Lock, LockOptions } from './formLocks';
 import type { ApiComponentDefinition, ComponentCategory } from './components';
 
 export type {
@@ -34,6 +35,8 @@ export interface ComponentApi {
 	getCategories(): ComponentCategory[];
 }
 
+export type { Lock, LockOptions };
+
 /** Closing forms to editing while another extension works on them. */
 export interface FormApi {
 	/**
@@ -41,7 +44,7 @@ export interface FormApi {
 	 * no edit (the form can still be read, and changes made to the file from outside still show). A form can be
 	 * locked by several callers; it opens when the last one lets go. Dispose it also when the work fails.
 	 */
-	lockForm(uri: vscode.Uri, reason: string): { dispose(): void };
+	lockForm(uri: vscode.Uri, reason: string, options?: LockOptions): Lock;
 }
 
 /** The API object returned by the xtform extension's `activate`. */

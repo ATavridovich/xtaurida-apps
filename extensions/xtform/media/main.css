@@ -1375,14 +1375,95 @@ body[data-xtform-scale="comfortable"] {
 
 /* A form that another extension works on: a banner, and nothing that edits */
 .lock-banner {
-  padding: 6px 12px;
-  font-size: 12px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 12px;
   color: var(--vscode-foreground);
-  background: var(--vscode-inputValidation-warningBackground, #352a05);
-  border-bottom: 1px solid var(--vscode-inputValidation-warningBorder, #b89500);
+  background: var(--vscode-editorWidget-background, #252526);
+  border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+  overflow: hidden;
 }
-.lock-banner[hidden] {
+.lock-banner[hidden],
+.lock-cancel[hidden] {
   display: none;
+}
+/* while a request runs: a bar that keeps running, as how long it will take is not known */
+.lock-banner.busy::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 30%;
+  background: var(--vscode-progressBar-background, #0e70c0);
+  animation: lock-run 1.6s ease-in-out infinite;
+}
+.lock-banner:not(.busy) .lock-spinner {
+  display: none;
+}
+.lock-spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--vscode-progressBar-background, #0e70c0);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: lock-spin 0.9s linear infinite;
+}
+.lock-text {
+  flex: 1;
+  min-width: 0;
+}
+.lock-head {
+  font-size: 13px;
+  font-weight: 600;
+}
+#lock-status:not(:empty)::before {
+  content: ' · ';
+}
+#lock-status {
+  font-weight: normal;
+}
+.lock-reason {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.lock-cancel {
+  flex: none;
+  padding: 4px 14px;
+  border: none;
+  border-radius: 2px;
+  cursor: pointer;
+  color: var(--vscode-button-foreground, #fff);
+  background: var(--vscode-button-background, #0e639c);
+}
+.lock-cancel:hover {
+  background: var(--vscode-button-hoverBackground, #1177bb);
+}
+.lock-cancel:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@keyframes lock-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes lock-run {
+  from { left: -30%; }
+  to { left: 100%; }
+}
+/* the panel takes its height from the editor, not from below the window */
+body.xtform-locked {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+body.xtform-locked .xtform-app {
+  flex: 1;
+  height: auto;
+  min-height: 0;
 }
 .xtform-locked .form-preview,
 .xtform-locked .property-content {

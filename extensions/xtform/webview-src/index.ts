@@ -646,7 +646,7 @@ function selectComponent(uuid: string): void {
     element.classList.add('selected');
     selectedUuid = uuid;
     renderPropertyEditor(uuid);
-    if (lockedReason !== null) { applyLock(lockedReason); } // the panel was drawn just now
+    if (lockedState !== null) { applyLock(lockedState); } // the panel was drawn just now
   }
 }
 
@@ -1051,7 +1051,14 @@ const viewHost: ViewHost = {
 // === LOCK ===
 
 /** Why the form is closed to editing (another extension is working on it), or null. */
-let lockedReason: string | null = null;
+interface LockState {
+  reason: string;
+  title: string;
+  status: string;
+  cancel: 'no' | 'yes' | 'asked';
+}
+
+let lockedState: LockState | null = null;
 
 const EDIT_CONTROLS = [
   '.form-preview input', '.form-preview textarea', '.form-preview select',
@@ -1059,19 +1066,37 @@ const EDIT_CONTROLS = [
   '.component-palette button'
 ].join(', ');
 
+/** The panel over a locked form: what is running, where it is, and Cancel. */
+function drawLockPanel(lock: LockState | null): void {
+  const banner = document.getElementById('lock-banner');
+  const title = document.getElementById('lock-title');
+  const status = document.getElementById('lock-status');
+  const reason = document.getElementById('lock-reason');
+  const cancel = document.getElementById('lock-cancel') as HTMLButtonElement | null;
+  if (!banner || !title || !status || !reason || !cancel) { return; }
+  banner.hidden = lock === null;
+  if (lock === null) { return; }
+  // only a running request moves (spinner, bar): otherwise the user may be thinking over the action's questions
+  banner.classList.toggle('busy', lock.status !== '');
+  title.textContent = lock.title || 'Read-only';
+  status.textContent = lock.cancel === 'asked' ? 'cancelling…' : lock.status;
+  reason.textContent = lock.reason;
+  cancel.hidden = lock.cancel === 'no';
+  cancel.disabled = lock.cancel === 'asked';
+}
+
+document.getElementById('lock-cancel')?.addEventListener('click', () => vscode.postMessage({ type: 'cancelLocked' }));
+
 /**
  * Shows the form as read-only while it is locked: a banner with the reason, and every control that edits
  * switched off (only those this function switched off are switched on again). The extension ignores edits
  * of a locked form anyway; this is what the user sees. Call it after each render.
  */
-function applyLock(reason: string | null): void {
-  lockedReason = reason;
+function applyLock(lock: LockState | null): void {
+  lockedState = lock;
+  const reason = lock?.reason ?? null;
+  drawLockPanel(lock);
   document.body.classList.toggle('xtform-locked', reason !== null);
-  const banner = document.getElementById('lock-banner');
-  if (banner) {
-    banner.hidden = reason === null;
-    banner.textContent = reason === null ? '' : `Read-only: ${reason}`;
-  }
   document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement>(EDIT_CONTROLS).forEach(el => {
     if (reason !== null) {
       if (!el.disabled) {
@@ -1091,6 +1116,10 @@ window.addEventListener('message', event => {
   const message = event.data;
 
   switch (message.type) {
+    case 'lockStatus':
+      lockedState = message.locked ?? null;
+      drawLockPanel(lockedState);
+      break;
     case 'relations':
       if (relationsAnchor?.isConnected) {
         openRelationsMenu(relationsAnchor, message.uuid, message.items ?? [], message.asmFound === true);
@@ -1143,7 +1172,7 @@ window.addEventListener('message', event => {
         currentDoc = YAML.parse(message.content) as XtformDocument;
         unflattenNode(currentDoc);
         renderForm(currentDoc);
-        applyLock(typeof message.locked === 'string' ? message.locked : null);
+        applyLock(message.locked ?? null);
 
         // Restore focus and cursor position
         if (hasFocus) {
