@@ -14,7 +14,7 @@ import { FormAction, InteractionFormActions, getInteractionActionsForForm } from
 
 import type { XtformDocument, XtformNode, XtformTableRow } from './types';
 import { draftStatusBadgeHtml, draftStatusClass, escapeHtml } from './htmlHelpers';
-import { renderNode } from './components';
+import './components'; // registers the renderers of every component type
 import { renderChildren, wireTabGroups } from './components/containers';
 import { ViewHost, mountRenderedViews, resetPendingMounts } from './components/registry';
 import { ViewFile, loadViewFiles } from './views';

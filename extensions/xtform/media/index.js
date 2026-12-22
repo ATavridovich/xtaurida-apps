@@ -6399,6 +6399,9 @@ ${end.comment}` : end.comment;
   var views = /* @__PURE__ */ new Map();
   var pendingMounts = [];
   var helpers = { escapeHtml, renderChild: (node) => renderNode(node) };
+  function registerRenderer(type, renderer) {
+    renderers.set(type, renderer);
+  }
   function registerView(type, view, file = "") {
     views.set(type, { file, view });
   }
@@ -6451,7 +6454,177 @@ ${end.comment}` : end.comment;
   `;
   }
 
+  // webview-src/components/inputs.ts
+  function renderTextInput(node) {
+    return `
+    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
+      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ""}
+      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ""}
+      <input
+        type="text"
+        class="xtform-input"
+        data-uuid="${node.uuid}"
+        value="${escapeHtml(String(node.value || ""))}"
+      />
+    </div>
+  `;
+  }
+  function renderTextArea(node) {
+    return `
+    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
+      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ""}
+      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ""}
+      <textarea
+        class="xtform-textarea"
+        data-uuid="${node.uuid}"
+      >${escapeHtml(String(node.value || ""))}</textarea>
+    </div>
+  `;
+  }
+  function renderIntegerInput(node) {
+    return `
+    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
+      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ""}
+      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ""}
+      <input
+        type="number"
+        step="1"
+        class="xtform-input"
+        data-uuid="${node.uuid}"
+        value="${node.value || 0}"
+      />
+    </div>
+  `;
+  }
+  function renderDecimalInput(node) {
+    return `
+    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
+      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ""}
+      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ""}
+      <input
+        type="number"
+        step="0.01"
+        class="xtform-input"
+        data-uuid="${node.uuid}"
+        value="${node.value || 0}"
+      />
+    </div>
+  `;
+  }
+  function renderCheckbox(node) {
+    const checked = node.value === true ? "checked" : "";
+    return `
+    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
+      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ""}
+      <label class="xtform-checkbox-label">
+        <input
+          type="checkbox"
+          class="xtform-checkbox"
+          data-uuid="${node.uuid}"
+          ${checked}
+        />
+        ${node.label ? escapeHtml(node.label) : "Checkbox"}${draftStatusBadgeHtml(node)}
+      </label>
+    </div>
+  `;
+  }
+  function renderDatePicker(node) {
+    return `
+    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
+      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ""}
+      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ""}
+      <input
+        type="date"
+        class="xtform-input"
+        data-uuid="${node.uuid}"
+        value="${node.value || ""}"
+      />
+    </div>
+  `;
+  }
+  function renderTimePicker(node) {
+    return `
+    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
+      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ""}
+      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ""}
+      <input
+        type="time"
+        class="xtform-input"
+        data-uuid="${node.uuid}"
+        value="${node.value || "12:00"}"
+      />
+    </div>
+  `;
+  }
+  function renderSelect(node) {
+    const options = parseOptions2(node.options);
+    const optionsHtml = options.map(
+      (opt) => `<option value="${escapeHtml(opt)}" ${node.value === opt ? "selected" : ""}>${escapeHtml(opt)}</option>`
+    ).join("");
+    return `
+    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
+      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ""}
+      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ""}
+      <select class="xtform-select" data-uuid="${node.uuid}">
+        ${optionsHtml}
+      </select>
+    </div>
+  `;
+  }
+  function renderRadioGroup(node) {
+    const options = parseOptions2(node.options);
+    const optionsHtml = options.map((opt, idx) => {
+      const radioId = `${node.uuid}-${idx}`;
+      return `
+      <label class="xtform-radio-label">
+        <input
+          type="radio"
+          class="xtform-radio"
+          name="${node.uuid}"
+          data-uuid="${node.uuid}"
+          value="${escapeHtml(opt)}"
+          ${node.value === opt ? "checked" : ""}
+        />
+        ${escapeHtml(opt)}
+      </label>
+    `;
+    }).join("");
+    return `
+    <div class="xtform-field xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
+      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ""}
+      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ""}
+      <div class="xtform-radio-group">
+        ${optionsHtml}
+      </div>
+    </div>
+  `;
+  }
+
   // webview-src/components/containers.ts
+  function renderSection(node) {
+    const childrenHtml = renderChildren(node.items);
+    return `
+    <div class="xtform-section xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
+      ${node.label ? `<h2 class="xtform-section-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</h2>` : ""}
+      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ""}
+      <div class="xtform-section-content">
+        ${childrenHtml}
+      </div>
+    </div>
+  `;
+  }
+  function renderCollapsibleSection(node) {
+    const childrenHtml = renderChildren(node.items);
+    return `
+    <details class="xtform-collapsible-section xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}" open>
+      <summary>${node.label ? escapeHtml(node.label) : "Collapsible Section"}${draftStatusBadgeHtml(node)}</summary>
+      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ""}
+      <div class="xtform-section-content">
+        ${childrenHtml}
+      </div>
+    </details>
+  `;
+  }
   var STATUS_ICONS = { open: "\u25CB", closed: "\u2714", postponed: "\u23F8" };
   var activeTab = /* @__PURE__ */ new Map();
   function renderChildren(items) {
@@ -6512,6 +6685,115 @@ ${end.comment}` : end.comment;
       });
     });
   }
+  function renderActionRow(node) {
+    const actions = Array.isArray(node.actions) ? node.actions : [];
+    const button = (a, extra = "") => `<button type="button" class="xtform-action-btn${extra}" data-command="${escapeHtml(node.command ?? "")}" data-action="${escapeHtml(a.id)}">${escapeHtml(a.label)}</button>`;
+    const main = actions.filter((a) => (a.group ?? "main") === "main");
+    const more = actions.filter((a) => a.group === "more");
+    const always = actions.filter((a) => a.group === "always");
+    const moreHtml = more.length > 0 ? `<details class="xtform-action-more"><summary>More</summary><div class="xtform-action-more-list">${more.map((a) => button(a)).join("")}</div></details>` : "";
+    return `<div class="xtform-action-row xtform-component" data-uuid="${node.uuid}">${main.map((a) => button(a)).join("")}${moreHtml}${always.map((a) => button(a, " always")).join("")}</div>`;
+  }
+
+  // webview-src/components/formLink.ts
+  function renderFormLink(node) {
+    const displayValue = node.value ? `Form: ${escapeHtml(String(node.value))}` : "";
+    return `
+    <div class="xtform-field xtform-formlink xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
+      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ""}
+      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ""}
+      <div class="xtform-formlink-container">
+        <div class="xtform-formlink-value">${displayValue}</div>
+        <div class="xtform-formlink-buttons">
+          <button class="xtform-button xtform-formlink-select" data-uuid="${node.uuid}" data-action="select">Select</button>
+          <button class="xtform-button xtform-formlink-create" data-uuid="${node.uuid}" data-action="create">Create</button>
+        </div>
+      </div>
+    </div>
+  `;
+  }
+
+  // webview-src/components/table.ts
+  function renderCellInput(column, row) {
+    const value = row.data ? row.data[column.uuid] : void 0;
+    const commonAttrs = `class="xtform-cell-input" data-row-uuid="${row.uuid}" data-col-uuid="${column.uuid}"`;
+    switch (column.type) {
+      case "IntegerInput":
+        return `<input type="number" step="1" ${commonAttrs} value="${value ?? 0}" />`;
+      case "DecimalInput":
+        return `<input type="number" step="0.01" ${commonAttrs} value="${value ?? 0}" />`;
+      case "Checkbox":
+        return `<input type="checkbox" class="xtform-cell-checkbox" data-row-uuid="${row.uuid}" data-col-uuid="${column.uuid}" ${value === true ? "checked" : ""} />`;
+      case "DatePicker":
+        return `<input type="date" ${commonAttrs} value="${escapeHtml(String(value ?? ""))}" />`;
+      case "TimePicker":
+        return `<input type="time" ${commonAttrs} value="${escapeHtml(String(value ?? ""))}" />`;
+      case "Select":
+      case "RadioGroup": {
+        const options = parseOptions2(column.options);
+        const optionsHtml = options.map(
+          (opt) => `<option value="${escapeHtml(opt)}" ${value === opt ? "selected" : ""}>${escapeHtml(opt)}</option>`
+        ).join("");
+        return `<select ${commonAttrs}>${optionsHtml}</select>`;
+      }
+      case "TextArea":
+        return `<textarea class="xtform-cell-input xtform-cell-textarea" data-row-uuid="${row.uuid}" data-col-uuid="${column.uuid}">${escapeHtml(String(value ?? ""))}</textarea>`;
+      case "TextInput":
+      default:
+        return `<input type="text" ${commonAttrs} value="${escapeHtml(String(value ?? ""))}" />`;
+    }
+  }
+  function renderTable(node) {
+    const columns = node.items || [];
+    const rows = Array.isArray(node.data) ? node.data : [];
+    const headerHtml = columns.map((col) => `
+    <th class="xtform-table-col-header xtform-component" data-uuid="${col.uuid}">${escapeHtml(col.label || col.type)}</th>
+  `).join("");
+    const rowsHtml = rows.map((row) => `
+    <tr data-row-uuid="${row.uuid}">
+      ${columns.map((col) => `<td>${renderCellInput(col, row)}</td>`).join("")}
+      <td class="xtform-table-row-actions">
+        <button class="xtform-table-row-delete" data-row-uuid="${row.uuid}" title="Delete row">\u2715</button>
+      </td>
+    </tr>
+  `).join("");
+    const emptyRowHtml = `<tr class="xtform-table-empty-row"><td colspan="${columns.length + 1}">No rows yet</td></tr>`;
+    return `
+    <div class="xtform-field xtform-table xtform-component${draftStatusClass(node)}" data-uuid="${node.uuid}">
+      ${node.label ? `<label class="xtform-label">${escapeHtml(node.label)}${draftStatusBadgeHtml(node)}</label>` : ""}
+      ${node.description ? `<p class="xtform-description">${escapeHtml(node.description)}</p>` : ""}
+      <table class="xtform-table-grid" data-table-uuid="${node.uuid}">
+        <thead>
+          <tr>
+            ${headerHtml}
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml || emptyRowHtml}
+        </tbody>
+      </table>
+      <button class="xtform-table-add-row" data-table-uuid="${node.uuid}">+ Add Row</button>
+    </div>
+  `;
+  }
+
+  // webview-src/components/index.ts
+  registerRenderer("TextInput", renderTextInput);
+  registerRenderer("TextArea", renderTextArea);
+  registerRenderer("IntegerInput", renderIntegerInput);
+  registerRenderer("DecimalInput", renderDecimalInput);
+  registerRenderer("Checkbox", renderCheckbox);
+  registerRenderer("DatePicker", renderDatePicker);
+  registerRenderer("TimePicker", renderTimePicker);
+  registerRenderer("Select", renderSelect);
+  registerRenderer("RadioGroup", renderRadioGroup);
+  registerRenderer("Section", renderSection);
+  registerRenderer("CollapsibleSection", renderCollapsibleSection);
+  registerRenderer("Tab", (n) => renderTab(n));
+  registerRenderer("ActionRow", renderActionRow);
+  registerRenderer("FormLink", renderFormLink);
+  registerRenderer("Table", renderTable);
 
   // webview-src/views.ts
   var FILE_ATTRIBUTE = "data-xtform-view-file";
