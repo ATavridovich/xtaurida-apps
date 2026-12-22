@@ -10,6 +10,8 @@
 export interface FormAction {
   command: string;
   title: string;
+  /** A command only the form's own buttons (ActionRow) may run: it gets no button in the header. */
+  hidden?: boolean;
 }
 
 /**

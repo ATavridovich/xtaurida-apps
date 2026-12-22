@@ -10,7 +10,7 @@ import {
   renderTextInput,
   renderTimePicker
 } from './inputs';
-import { renderCollapsibleSection, renderSection, renderTab } from './containers';
+import { renderActionRow, renderCollapsibleSection, renderSection, renderTab } from './containers';
 import { renderFormLink } from './formLink';
 import { renderTable } from './table';
 
@@ -27,6 +27,7 @@ registerRenderer('Select', renderSelect);
 registerRenderer('RadioGroup', renderRadioGroup);
 registerRenderer('Section', renderSection);
 registerRenderer('CollapsibleSection', renderCollapsibleSection);
-registerRenderer('Tab', renderTab);
+registerRenderer('Tab', n => renderTab(n));
+registerRenderer('ActionRow', renderActionRow);
 registerRenderer('FormLink', renderFormLink);
 registerRenderer('Table', renderTable);

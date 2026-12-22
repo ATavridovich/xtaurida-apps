@@ -15,6 +15,7 @@ import { FormAction, InteractionFormActions, getInteractionActionsForForm } from
 import type { XtformDocument, XtformNode, XtformTableRow } from './types';
 import { draftStatusBadgeHtml, draftStatusClass, escapeHtml } from './htmlHelpers';
 import { renderNode } from './components';
+import { renderChildren, wireTabGroups } from './components/containers';
 import { ViewHost, mountRenderedViews, resetPendingMounts } from './components/registry';
 import { ViewFile, loadViewFiles } from './views';
 import { parseNodeType } from '../src/components/nodeType';
@@ -98,6 +99,11 @@ function sendRunCommand(command: string, args?: unknown[]): void {
 
 function sendRunInteractionAction(command: string): void {
   vscode.postMessage({ type: 'runInteractionAction', command });
+}
+
+// An ActionRow button: the command plus which action, and the tab it was pressed in.
+function sendRunFormAction(command: string, action: string, tab: string): void {
+  vscode.postMessage({ type: 'runFormAction', command, args: { action, tab } });
 }
 
 // === RENDERING FUNCTIONS ===
@@ -418,6 +424,7 @@ function renderForm(doc: XtformDocument): void {
       : '';
 
     const interactionButtons = getInteractionActionsForForm(interactionFormActions, doc.form_kind)
+      .filter(action => !action.hidden)
       .map(action => `<button class="xtform-interaction-btn" data-command="${escapeHtml(action.command)}">${escapeHtml(action.title)}</button>`)
       .join('');
     const interactionActionsHtml = interactionButtons
@@ -451,7 +458,7 @@ function renderForm(doc: XtformDocument): void {
     `;
 
     const itemsHtml = doc.items
-      ? doc.items.map(node => renderNode(node)).join('\n')
+      ? renderChildren(doc.items)
       : '<p class="no-selection">No components in form</p>';
 
     formPreview.innerHTML = formHeader + groupTabs(itemsHtml);
@@ -489,6 +496,21 @@ function setupEventListeners(): void {
       const command = (btn as HTMLElement).getAttribute('data-command');
       if (command) {
         sendRunCommand(command);
+      }
+    });
+  });
+
+  // Tabs, and the buttons of an ActionRow (they run a command the Agent declared for the form's kind)
+  wireTabGroups(document);
+  document.querySelectorAll('.xtform-action-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const el = btn as HTMLElement;
+      const command = el.getAttribute('data-command');
+      const action = el.getAttribute('data-action');
+      const tab = el.closest('.xtform-tab')?.getAttribute('data-uuid') ?? '';
+      if (command && action) {
+        sendRunFormAction(command, action, tab);
       }
     });
   });

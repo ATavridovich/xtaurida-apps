@@ -45,6 +45,20 @@ export interface XtformNode {
   items?: XtformNode[];
   data?: any;
   changes?: XtformItemChanges;
+  /** A node that is part of the document but never drawn (e.g. an embedded target form). */
+  hidden?: boolean;
+  /** Tab: open | closed | postponed, shown as an icon in the tab label. */
+  status?: string;
+  /** ActionRow: the command its buttons run, and the buttons. */
+  command?: string;
+  actions?: XtformAction[];
+}
+
+/** One button of an ActionRow. group: main (shown), more (in the "More" menu), always (shown after the main ones). */
+export interface XtformAction {
+  id: string;
+  label: string;
+  group?: 'main' | 'more' | 'always';
 }
 
 export interface XtformDocument {

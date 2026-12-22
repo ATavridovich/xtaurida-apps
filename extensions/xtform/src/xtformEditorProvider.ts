@@ -650,6 +650,12 @@ class XtformEditor extends Disposable {
         await this.handleRunInteractionAction(message.command);
         break;
 
+      case 'runFormAction':
+        // A button of an ActionRow inside the form; same rules as the header buttons.
+        await this.editQueue;
+        await this.handleRunFormAction(message.command, message.args);
+        break;
+
       case 'error':
         // Show error from webview
         vscode.window.showErrorMessage(`XTForm Error: ${message.message}`);
@@ -667,6 +673,28 @@ class XtformEditor extends Disposable {
   private async handleRunCommand(command: string, args?: unknown[]): Promise<void> {
     try {
       await vscode.commands.executeCommand(command, ...(args ?? []));
+    } catch (error) {
+      vscode.window.showErrorMessage(
+        `Failed to run "${command}": ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+
+  /**
+   * Runs the command of an ActionRow button with this document's uri and the
+   * button's arguments ({ action, tab }). Only commands declared for the
+   * document's own `form_kind` are run; unsaved edits (e.g. the reply the
+   * user just typed) are saved first because the Agent reads the file.
+   */
+  private async handleRunFormAction(command: string, args: unknown): Promise<void> {
+    try {
+      const doc = parseXtformDocument(this.document.content);
+      const declared = getInteractionActionsForForm(getInteractionFormActions(), doc.form_kind);
+      if (!declared.some(action => action.command === command)) {
+        throw new Error('command is not declared for this form');
+      }
+      await vscode.workspace.save(this.document.uri);
+      await vscode.commands.executeCommand(command, this.document.uri, args);
     } catch (error) {
       vscode.window.showErrorMessage(
         `Failed to run "${command}": ${error instanceof Error ? error.message : String(error)}`
