@@ -42,66 +42,6 @@ MenuRegistry.appendMenuItem(MenuId.MenubarAppTwinMenu, {
 });
 
 MenuRegistry.appendMenuItem(MenuId.MenubarAppTwinMenu, {
-	command: { id: 'appTwin.clarify', title: localize('appTwin.clarify', "Clarify") },
-	group: '2_actions',
-	order: 1
-});
-
-MenuRegistry.appendMenuItem(MenuId.MenubarAppTwinMenu, {
-	command: { id: 'appTwin.elaborate', title: localize('appTwin.elaborate', "Elaborate") },
-	group: '2_actions',
-	order: 2
-});
-
-MenuRegistry.appendMenuItem(MenuId.MenubarAppTwinMenu, {
-	command: { id: 'appTwin.summarize', title: localize('appTwin.summarize', "Summarize") },
-	group: '2_actions',
-	order: 3
-});
-
-MenuRegistry.appendMenuItem(MenuId.MenubarAppTwinMenu, {
-	command: { id: 'appTwin.reflect', title: localize('appTwin.reflect', "Reflect") },
-	group: '2_actions',
-	order: 4
-});
-
-MenuRegistry.appendMenuItem(MenuId.MenubarAppTwinMenu, {
-	command: { id: 'appTwin.build', title: localize('appTwin.build', "Build") },
-	group: '3_build',
-	order: 1
-});
-
-MenuRegistry.appendMenuItem(MenuId.MenubarAppTwinMenu, {
-	command: { id: 'appTwin.buildAll', title: localize('appTwin.buildAll', "Build All") },
-	group: '3_build',
-	order: 2
-});
-
-MenuRegistry.appendMenuItem(MenuId.MenubarAppTwinMenu, {
-	command: { id: 'appTwin.previewBuild', title: localize('appTwin.previewBuild', "Preview Build") },
-	group: '3_build',
-	order: 3
-});
-
-MenuRegistry.appendMenuItem(MenuId.MenubarAppTwinMenu, {
-	command: { id: 'appTwin.previewBuildAll', title: localize('appTwin.previewBuildAll', "Preview Build All") },
-	group: '3_build',
-	order: 4
-});
-
-MenuRegistry.appendMenuItem(MenuId.MenubarAppTwinMenu, {
-	command: { id: 'appTwin.addFileToAsm', title: localize('appTwin.addFileToAsm', "Add File to ASM") },
-	group: '4_asm',
-	order: 1
-});
-
-MenuRegistry.appendMenuItem(MenuId.MenubarAppTwinMenu, {
-	command: { id: 'appTwin.addFolderToAsm', title: localize('appTwin.addFolderToAsm', "Add Folder to ASM") },
-	group: '4_asm',
-	order: 2
-});
-
-MenuRegistry.appendMenuItem(MenuId.MenubarAppTwinMenu, {
 	command: { id: 'appTwin.settings', title: localize('appTwin.settings', "Settings...") },
 	group: 'z_commands',
 	order: 1
